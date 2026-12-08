@@ -75,7 +75,7 @@ function startService(environment) {
         }
         await delay(100);
       } while (!ended && Date.now() < deadline);
-      assert.fail(`IN-0000 service never became ready.\n${output}`);
+      assert.fail(`IN-NetDeck service never became ready.\n${output}`);
     },
     async stop() {
       if (ended) return;

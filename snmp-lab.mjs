@@ -38,7 +38,7 @@ function createLabMib(getAssets) {
     scalarType: snmp.ObjectType.OctetString,
     maxAccess: READ_ONLY,
   });
-  mib.setScalarValue('sysDescr', 'SMARTSHIP NMS synthetic server MIB');
+  mib.setScalarValue('sysDescr', 'IN-NetDeck NMS synthetic server MIB');
   mib.registerProvider({
     name: 'smartshipLabServerEntry',
     type: snmp.MibProviderType.Table,

@@ -42,9 +42,9 @@ function createSystem(asset) {
     '@odata.type': '#ComputerSystem.v1_20_0.ComputerSystem',
     '@odata.id': path,
     Id: asset.id,
-    Name: 'SMARTSHIP Lab Computer System ' + asset.id,
+    Name: 'IN-NetDeck Lab Computer System ' + asset.id,
     SystemType: 'Physical',
-    Manufacturer: 'SMARTSHIP Lab Emulator',
+    Manufacturer: 'IN-NetDeck Lab Emulator',
     Model: 'Lab-Rack-2U',
     PowerState: health ? 'On' : undefined,
     Status: { State: health ? 'Enabled' : 'UnavailableOffline', Health: health },
@@ -156,7 +156,7 @@ export async function startRedfishLab({ port = REDFISH_DEFAULT_PORT, getAssets }
     try {
       if (!hasValidAuthorization(req.headers.authorization, expected)) {
         respond(res, 401, errorBody('NoValidSession', 'Authentication required.'), {
-          'WWW-Authenticate': 'Basic realm="SMARTSHIP Redfish Lab"',
+          'WWW-Authenticate': 'Basic realm="IN-NetDeck Redfish Lab"',
         });
       } else if (req.method !== 'GET') {
         respond(res, 405, errorBody('ActionNotSupported', 'Read-only lab service.'), { Allow: 'GET' });
@@ -165,7 +165,7 @@ export async function startRedfishLab({ port = REDFISH_DEFAULT_PORT, getAssets }
           '@odata.type': '#ServiceRoot.v1_15_0.ServiceRoot',
           '@odata.id': '/redfish/v1/',
           Id: 'RootService',
-          Name: 'SMARTSHIP Lab Redfish',
+          Name: 'IN-NetDeck Lab Redfish',
           RedfishVersion: '1.15.0',
           Systems: { '@odata.id': REDFISH_SYSTEMS_PATH },
         });
@@ -175,7 +175,7 @@ export async function startRedfishLab({ port = REDFISH_DEFAULT_PORT, getAssets }
           respond(res, 200, {
             '@odata.type': '#ComputerSystemCollection.ComputerSystemCollection',
             '@odata.id': REDFISH_SYSTEMS_PATH,
-            Name: 'SMARTSHIP Lab Computer System Collection',
+            Name: 'IN-NetDeck Lab Computer System Collection',
             'Members@odata.count': assets.length,
             Members: assets.map(asset => ({ '@odata.id': REDFISH_SYSTEMS_PATH + '/' + asset.id })),
           });

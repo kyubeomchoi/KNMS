@@ -30,7 +30,7 @@ test('Proxmox LAB collects five nodes and twenty QEMU/LXC guests over HTTPS', as
 });
 
 test('Proxmox read-only real client routes, TLS, auth, failed-poll retention and stable IDs', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'in-0000-pve-test-'));
+  const directory = await mkdtemp(join(tmpdir(), 'in-netdeck-pve-test-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const tls = await getLabTls('pve-test');
   await writeFile(join(directory, 'pve-ca.pem'), tls.ca);

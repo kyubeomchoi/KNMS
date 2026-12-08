@@ -95,7 +95,7 @@ function labRows(anchor) {
 
 async function startLab() {
   const { ca, cert, key } = await getLabTls('proxmox');
-  const authorization = `PVEAPIToken=observer@pve!in-0000=${randomUUID()}`;
+  const authorization = `PVEAPIToken=observer@pve!in-netdeck=${randomUUID()}`;
   const expected = Buffer.from(authorization);
   const anchor = Date.now();
   const server = createServer({ cert, key, minVersion: 'TLSv1.2' }, (req, res) => {

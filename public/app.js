@@ -263,7 +263,7 @@ function navigate() {
   structure = null;
   content.replaceChildren();
   document.querySelector('#breadcrumb').textContent = names[view];
-  document.title = `${names[view]} · IN-0000`;
+  document.title = `${names[view]} · IN-NetDeck`;
   captureToggle.href = (captureMode ? '/' : '/?capture=1') + '#' + view;
   captureToggle.textContent = captureMode ? '캡처 모드 종료' : '화면 캡처';
   document.querySelector('.capture-note').hidden = !captureMode;

@@ -1,31 +1,33 @@
-# IN-0000
+# IN-NetDeck
 
-IN-0000은 시험함의 설비·네트워크를 관제하고, 서버 연결 진단과 시험 개통 업무를 수행하는 개발판입니다. 저장소 이름은 **KNMS**입니다. 시험 인벤토리 339대 중 물리서버 5대를 42U 랙 2개에 3대와 2대로 배치했습니다. 관제·관리 12개, 개통 4개, 운용 점검·가상화 각 1개 화면을 제공합니다.
+IN-NetDeck은 시험함의 설비·네트워크를 관제하고, 서버 연결 진단과 시험 개통 업무를 수행하는 개발판입니다. 저장소 이름은 **KNMS**입니다. 시험 인벤토리 339대 중 물리서버 5대를 42U 랙 2개에 3대와 2대로 배치했습니다. 관제·관리 12개, 개통 4개, 운용 점검·가상화 각 1개 화면을 제공합니다.
 
 **현재 배포 범위는 LAB입니다.** 인벤토리·가입자·지표는 합성 데이터입니다. HTTP, Redfish HTTPS, SNMPv3 authPriv, Host Agent HTTPS 및 개통 시험 Core는 로컬 시험 서비스와 실제 소켓으로 통신합니다. 운영 실장비 적합성 및 반입 승인은 별도 검증이 필요합니다.
 
 - [개발 진척표와 검증](docs/PROGRESS.md)에서 마스터 G0–G5, M01–M44, S2 P01–P15의 구현·시험·현장 의존성을 확인합니다.
 - [LAB 운영서](docs/LAB-OPERATIONS.md)에서 일일 상태 점검, 작업 대조와 재기동, 증상별 조치·예방정비를 확인합니다.
-- [화면과 캡처](#화면)에서 18개 메뉴와 사용 순서를 확인합니다.
+- [화면과 사용법](#화면)에서 18개 메뉴를 확인하고, [화면 갤러리](docs/SCREENSHOTS.md)에서 전체 캡처를 크게 볼 수 있습니다.
 
-## 구현률과 운영 준비도
+## 현재 개발 진척
 
-2026-12-08 기준입니다. 아래 분모는 각각의 평가 범위입니다.
+2026-12-08 기준입니다. **LAB 검증**은 현재 환경에서 실행하고 확인한 범위입니다. **부분 구현**은 LAB에서 확인할 수 있는 기능과 추가 개발·현장 연동이 필요한 조건이 함께 있는 상태입니다.
 
-| 평가 범위 | 구현·통과 / 전체 | 비율 | 판정 기준 |
-| --- | ---: | ---: | --- |
-| 이번 LAB 화면 | 18 / 18 | 100% | 관제·관리 12개, 개통 4개, 운용 점검·가상화 각 1개 |
-| 관리자 프로토콜 옵션 | 9 / 9 | 100% | 서버별 설정 입력, 검증, 저장 및 JSON 내보내기 |
-| LAB 수집 프로토콜 | 4 / 9 | 44% | 저장 프로필과 일치하는 로컬 시험 endpoint에서 수집 요청 또는 푸시 확인 |
-| 공급사 실장비 검증 | 0 / 4 | 0% | 위 수집 방식의 공급사 운영 대상 연동 |
-| 마스터 문서 §12 단계 통과 | 0 / 6 | 0% | 단계 조건 전체를 충족하고 검증한 경우만 집계 |
-| 운영 반입 조건 | 0 / 8 | 0% | 아래 항목별 실행 결과와 승인 또는 책임자 확인이 확보된 경우만 집계 |
+| 상태 | 항목 | 확인한 결과 | 남은 작업 |
+| --- | --- | --- | --- |
+| LAB 검증 | 관제 웹 화면 | 관제·관리 12개, 개통 4개, 운용 점검·가상화 각 1개를 제공. 시험 자산 339대와 랙 2개를 표시 | 승인된 설치 자산, 배선·실장표, 거점 권한 반영 |
+| LAB 검증 | 서버 수집·연결 설정 | 프로토콜 9종 설정·JSON 저장. HTTP/JSON, Redfish, SNMPv3 authPriv, Host Agent HTTPS 4종에서 수동 시험과 자동 수집 확인 | 장비별 승인 API·MIB, 운영 인증과 데이터 매핑 |
+| LAB 검증 | Proxmox 조회 | 검증된 HTTPS GET으로 노드 5대, QEMU VM 15개·LXC 5개를 조회. 390px 보기, 게스트 필터·수집 오류 확인 | 실클러스터 API 토큰·CA·ACL, 전체 대상과 실제 부하 확인 |
+| LAB 검증 | 운용 점검·SQLite | DB·수집·개통 상태, 가동시간 확인. 실행 중 WAL DB 백업·복원 및 기존 파일 덮어쓰기 거부 시험 통과 | 자동 백업과 보존·복구 목표, 장애 훈련 |
+| LAB 검증 | 자동 시험 | 관제 수집 4건, 개통 6건, Proxmox 2건, SQLite 복원 1건으로 총 13건 통과 | 운영 부하·현장 인수 시험 별도 수행 |
+| 부분 구현 | 관제 요구 M01–M44 | 28개 항목에 LAB 기능이 있으며 16개는 미구현. 설비·트래픽·랙·서버 순위·장애 이력·합성 가용률 조회 | 알람 인지/임계치·장비/도메인 편집·실제 KPI·장기 데이터 보존 |
+| 부분 구현 | 개통 요구 P01–P15 | 15개 항목의 LAB 범위를 구현. CSV 검증·승인, SIM 시험 제작, 자원 예약, 개통·변경·해지, 미확정 조회 대조 확인 | 실제 가입자 Core·제조사 XLSX와 키관리 계약, 권한 분리·실운영 승인 |
+| 부분 구현 | 호스트 Agent·품질 측정 | 합성 Host Agent의 HTTPS 푸시와 수신·표본 검증 | 실제 Rocky Agent 설치·갱신·철회, 프로세스·NIC, 측정 Probe, 단절 재전송 |
+| 미검증·미구현 | 운영 보안 | 미리보기 접근 통제와 LAB 설정 검증을 사용 | 제품 로그인·RBAC·MFA·감사 정책과 K-RMF 시험·승인 |
+| 미검증·미구현 | 현장 도입·이중화 | 실장비 인수 시험 0건. 마스터 G0–G5 완전 통과 0/6, 운영 반입 조건 충족 0/8 | 실제 장비·망·권한, 현장 성능·24시간 운전, 장애 복구·이중화 인수 |
 
-[개발 진척표](docs/PROGRESS.md)에 각 단계의 확인 가능 범위와 통과 조건을 적었습니다. M01–M44와 P01–P15는 부분 구현 범위가 달라 전체 요구사항에 대한 단일 진행률은 산정하지 않았습니다.
+[개발 진척표](docs/PROGRESS.md)에서 요구사항별 출처, 구현, 시험 및 통과 기준을 확인할 수 있습니다.
 
 ## 화면
-
-![통합현황 화면의 시험함 상태, 자산 및 트래픽 요약](docs/screenshots/01-overview.png)
 
 | 메뉴 | URL 해시 | 조회 내용과 사용 방법 |
 | --- | --- | --- |
@@ -54,29 +56,26 @@ ERAB, SR(POD), REGI(DU), Mir MAC 등은 시안의 명칭을 유지하고 공급�
 
 ### 화면 캡처
 
-각 화면의 상단 **화면 캡처**에서 현재 화면의 캡처 모드를 엽니다. 직접 열려면 `/?capture=1#racks`처럼 `capture=1` 뒤에 화면 해시를 붙입니다. 캡처 모드에 시험 데이터와 화면이 설명됩니다. 편집·실행 동작을 제외한 화면을 공유하고, 작업은 일반 화면에서 수행합니다. 캡처 모드는 LAB 표시 선택이며 제품 인증·권한 기능이 별도로 필요합니다. 클라우드 미리보기에서는 `/downloads/in-0000-screenshots.zip`으로 캡처 모음을 받을 수 있습니다.
+각 화면의 상단 **화면 캡처**에서 현재 화면의 캡처 모드를 엽니다. 직접 열려면 `/?capture=1#racks`처럼 `capture=1` 뒤에 화면 해시를 붙입니다. 캡처 모드에 시험 데이터와 화면이 설명됩니다. 편집·실행 동작을 제외한 화면을 공유하고, 작업은 일반 화면에서 수행합니다. 캡처 모드는 LAB 표시 선택이며 제품 인증·권한 기능이 별도로 필요합니다. 클라우드 미리보기에서는 `/downloads/in-netdeck-screenshots.zip`으로 캡처 모음을 받을 수 있습니다.
+
+[전체 캡처 29장과 설명](docs/SCREENSHOTS.md)
+
+| 통합현황 | 랙 실장도 · 입체 |
+| --- | --- |
+| [![통합현황](docs/screenshots/01-overview.png)](docs/screenshots/01-overview.png) | [![랙 실장도 입체 보기](docs/screenshots/13-racks-3d.png)](docs/screenshots/13-racks-3d.png) |
+| **Proxmox 가상화** | **개통 대시보드** |
+| [![Proxmox 가상화](docs/screenshots/22-virtualization.png)](docs/screenshots/22-virtualization.png) | [![개통 대시보드](docs/screenshots/17-provisioning-overview.png)](docs/screenshots/17-provisioning-overview.png) |
 
 <details>
-<summary>저장된 화면 캡처 모음</summary>
+<summary>개별 PNG 목록</summary>
 
-| 관제·구성 | 성능·장애 |
+| 범위 | 캡처 |
 | --- | --- |
-| [네트워크 토폴로지](docs/screenshots/02-topology.png) | [트래픽 발생](docs/screenshots/06-traffic.png) |
-| [설비 현황](docs/screenshots/03-facilities.png) | [호 설정 품질](docs/screenshots/07-quality.png) |
-| [랙 실장도](docs/screenshots/04-racks.png) | [트래픽 처리](docs/screenshots/08-processing.png) |
-| [자산 인벤토리](docs/screenshots/05-assets.png) | [장애 발생](docs/screenshots/09-alarms.png) |
-| [서버 연결 프로필](docs/screenshots/12-admin-profiles.png) | [설비 가용률](docs/screenshots/10-availability.png) |
-| [랙 3D 보기](docs/screenshots/13-racks-3d.png) | [서버 자원](docs/screenshots/11-resources.png) |
-| [지표 출처·연동 분석](docs/screenshots/14-admin-source-matrix.png) | [수동 연결 시험 성공](docs/screenshots/15-admin-test-success.png) · [실패](docs/screenshots/16-admin-test-failure.png) |
-
-| 개통·운용 | 확인할 내용 |
-| --- | --- |
-| [개통 대시보드](docs/screenshots/17-provisioning-overview.png) | 시험 자원 점유와 월별 요청, 처리 순서 |
-| [통신 자원](docs/screenshots/18-provisioning-resources.png) | 단말·SIM·번호·IP·모델·SIM 제작 진입과 자원 상태 |
-| [개통·변경·해지](docs/screenshots/19-provisioning-requests.png) | 요청 유형과 승인·실행·대조 상태 |
-| [개통 작업 현황](docs/screenshots/20-provisioning-status.png) | 가입 자원 할당과 작업 이력 |
-| [운용 점검](docs/screenshots/21-operations.png) | 스냅샷, SQLite, 프로세스 가동시간, 수집·개통 상태 |
-| [Proxmox 가상화](docs/screenshots/22-virtualization.png) | 5개 시험 호스트와 QEMU VM·LXC 게스트 |
+| 관제·구성 | [01 통합현황](docs/screenshots/01-overview.png) · [02 토폴로지](docs/screenshots/02-topology.png) · [03 설비 현황](docs/screenshots/03-facilities.png) · [04 랙 전면](docs/screenshots/04-racks.png) · [05 자산 인벤토리](docs/screenshots/05-assets.png) · [13 랙 입체](docs/screenshots/13-racks-3d.png) · [25 Redfish 하드웨어 상세](docs/screenshots/25-rack-redfish-detail.png) |
+| 성능·장애 | [06 트래픽 발생](docs/screenshots/06-traffic.png) · [07 호 설정 품질](docs/screenshots/07-quality.png) · [08 트래픽 처리](docs/screenshots/08-processing.png) · [09 장애 발생](docs/screenshots/09-alarms.png) · [10 설비 가용률](docs/screenshots/10-availability.png) · [11 서버 자원](docs/screenshots/11-resources.png) |
+| 설정·운용 | [12 서버 연결 프로필](docs/screenshots/12-admin-profiles.png) · [14 지표 출처](docs/screenshots/14-admin-source-matrix.png) · [15 연결 성공](docs/screenshots/15-admin-test-success.png) · [16 연결 실패](docs/screenshots/16-admin-test-failure.png) · [21 운용 점검](docs/screenshots/21-operations.png) |
+| 개통 | [17 개통 대시보드](docs/screenshots/17-provisioning-overview.png) · [18 통신 자원](docs/screenshots/18-provisioning-resources.png) · [19 요청 관리](docs/screenshots/19-provisioning-requests.png) · [20 개통 작업 현황](docs/screenshots/20-provisioning-status.png) · [26 번호 점유](docs/screenshots/26-provisioning-number-pool.png) · [27 SIM 등록](docs/screenshots/27-provisioning-sim-registration.png) · [28 SIM 시험 제작](docs/screenshots/28-provisioning-sim-manufacturing.png) · [29 개통 작업 상세](docs/screenshots/29-provisioning-job-detail.png) |
+| 가상화 | [22 Proxmox 가상화](docs/screenshots/22-virtualization.png) · [23 호스트별 게스트](docs/screenshots/23-proxmox-host-detail.png) · [24 Proxmox 모바일](docs/screenshots/24-proxmox-mobile.png) |
 
 </details>
 
@@ -116,7 +115,7 @@ LAB 데이터를 이관할 때는 먼저 앱을 정지하고 `NMS_DATA_DIR` 전�
 
 ### 클라우드 확인 사양과 권장 시작점
 
-아래 클라우드와 초기 사양은 IN-0000 관리 VM 기준입니다. 관리 대상인 Proxmox 물리 서버 5대의 사양은 별도 산정합니다. 루프백 단기 시험 한 번에서 대시보드 조회 240건 중 조건부 304가 228건이었으며 p95는 16.3ms였습니다. [시험 조건과 범위](docs/PROGRESS.md#검증과-운영-의존성)
+아래 클라우드와 초기 사양은 IN-NetDeck 관리 VM 기준입니다. 관리 대상인 Proxmox 물리 서버 5대의 사양은 별도 산정합니다. 루프백 단기 시험 한 번에서 대시보드 조회 240건 중 조건부 304가 228건이었으며 p95는 16.3ms였습니다. [시험 조건과 범위](docs/PROGRESS.md#검증과-운영-의존성)
 
 | 구분 | 실측한 이번 클라우드 개발 VM |
 | --- | --- |

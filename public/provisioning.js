@@ -329,7 +329,7 @@ function downloadCsv(filename, headers, rows) {
   };
   const csv = [headers, ...rows].map(row => row.map(encode).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
-  const anchor = Object.assign(document.createElement('a'), { href: url, download: `in-0000-${filename}.csv` });
+  const anchor = Object.assign(document.createElement('a'), { href: url, download: `in-netdeck-${filename}.csv` });
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

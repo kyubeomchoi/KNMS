@@ -260,13 +260,13 @@ const webServer = createServer(async (req, res) => {
     });
     return;
   }
-  if (req.method === 'GET' && ['/downloads/in-0000-screenshots.zip', '/downloads/smartship-screenshots.zip'].includes(path)) {
+  if (req.method === 'GET' && ['/downloads/in-netdeck-screenshots.zip', '/downloads/in-0000-screenshots.zip', '/downloads/smartship-screenshots.zip'].includes(path)) {
     try {
       const archive = await readFile(dataDirectory + '/smartship-screenshots.zip');
       res.writeHead(200, {
         ...headers,
         'Content-Type': 'application/zip',
-        'Content-Disposition': 'attachment; filename="in-0000-screenshots.zip"',
+        'Content-Disposition': 'attachment; filename="in-netdeck-screenshots.zip"',
       }).end(archive);
     } catch (error) {
       res.writeHead(error.code === 'ENOENT' ? 404 : 500, headers).end();
