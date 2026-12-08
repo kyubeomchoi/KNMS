@@ -6,6 +6,7 @@ const standards = {
   interfaces: ['RFC 2863 · IF-MIB', 'https://www.rfc-editor.org/rfc/rfc2863.html'],
   syslog: ['RFC 5425 · Syslog/TLS', 'https://www.rfc-editor.org/rfc/rfc5425.html'],
   topology: ['RFC 8345 · Network Topology Model', 'https://www.rfc-editor.org/rfc/rfc8345.html'],
+  proxmox: ['Proxmox VE API Viewer', 'https://pve.proxmox.com/pve-docs/api-viewer/index.html'],
   proc: ['Linux procfs', 'https://docs.kernel.org/filesystems/proc.html'],
   twamp: ['RFC 5357 · TWAMP', 'https://www.rfc-editor.org/rfc/rfc5357.html'],
 };
@@ -70,6 +71,15 @@ const sourceMatrix = [
     source: '호스트/게스트 OS, 별도 BMC 하드웨어 상태', protocol: '최소권한 Host Agent → HTTPS 수신 · 기존 관리 API는 기능 대조 후 대체 후보',
     agent: 'OS별 설치 승인 필요', need: 'Rocky Linux 우선. OS/커널·mount 정책·NIC ID·프로세스 범위·인증서·heartbeat를 확인하고 지표별로 순위를 계산합니다.',
     standards: ['proc', 'redfish'],
+  },
+  {
+    view: 'Proxmox 가상화', metrics: '호스트/VM·LXC 상태, CPU·메모리·네트워크',
+    reference: '추가 요구 · 물리 호스트 5대',
+    source: 'Proxmox VE 클러스터의 읽기 전용 인벤토리 API',
+    protocol: 'HTTPS API 토큰 · GET /api2/json/cluster/resources',
+    agent: 'API 집계 불필요; 게스트 OS 내부에는 별도 수집',
+    need: '토큰 조회 권한과 CA 신뢰 설정. API 권한 범위의 게스트가 표시되며 VM 내부 프로세스·파일시스템은 별도 계측이 필요합니다.',
+    standards: ['proxmox'],
   },
   {
     view: '단말 · 구간 품질', metrics: 'RTT · 손실 · 처리량 · RSRP/SINR', reference: 'M41–43 · 문서 §4.5',
@@ -230,7 +240,7 @@ async function getJson(path, options) {
   return body;
 }
 
-export function mountAdmin(container) {
+export function mountAdmin(container, { captureMode = false } = {}) {
   let mode = 'profiles';
   let catalog;
   let selected;
@@ -286,6 +296,9 @@ export function mountAdmin(container) {
       ${selected ? editor(selected, draft, catalog.protocols) : '<p class="admin-notice">조회할 서버가 없습니다.</p>'}
     </div>`;
     if (selected) {
+      if (captureMode) {
+        for (const field of body.querySelectorAll('.admin-form input, .admin-form select, .admin-form button')) field.disabled = true;
+      }
       updateJson();
       updateTestControls();
       body.querySelector('.admin-form .admin-feedback').textContent = savedMessage;
@@ -304,8 +317,8 @@ export function mountAdmin(container) {
     const unavailable = revisionChanged ? '다른 곳에서 설정이 변경됐습니다. 되돌리기로 최신 설정을 불러오세요.'
       : dirty ? '변경사항을 저장한 뒤 시험할 수 있습니다.'
       : selected.status !== 'lab-active' ? '활성화된 시험 지원 프로필에서 사용할 수 있습니다.' : '';
-    testButton.disabled = requestPending || Boolean(unavailable);
-    body.querySelector('#admin-test-note').textContent = testMessage || unavailable;
+    testButton.disabled = captureMode || requestPending || Boolean(unavailable);
+    body.querySelector('#admin-test-note').textContent = captureMode ? '캡처 모드에서는 시험 결과를 조회합니다.' : testMessage || unavailable;
   }
 
   function updateDiagnostics() {
@@ -391,6 +404,7 @@ export function mountAdmin(container) {
       render();
       body.querySelector('[data-admin-defaults]')?.focus();
     } else if ('adminTest' in button.dataset) {
+      if (captureMode) return;
       requestPending = true;
       const fields = [...body.querySelectorAll('.admin-form input,.admin-form select,.admin-form button')];
       fields.forEach(element => { element.disabled = true; });
@@ -459,7 +473,7 @@ export function mountAdmin(container) {
 
   root.addEventListener('submit', async event => {
     event.preventDefault();
-    if (requestPending) return;
+    if (captureMode || requestPending) return;
     draft = readForm(event.target);
     const fieldset = [...event.target.querySelectorAll('input,select,button')];
     const feedback = body.querySelector('.admin-form .admin-feedback');
@@ -489,5 +503,5 @@ export function mountAdmin(container) {
   });
 
   loadProfiles();
-  setTimeout(refreshDiagnostics, 5000);
+  if (!captureMode) setTimeout(refreshDiagnostics, 5000);
 }

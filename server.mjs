@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,6 +9,11 @@ import { createLabCollection, labError } from './lab-collection.mjs';
 import { REDFISH_CREDENTIAL_REF, REDFISH_DEFAULT_PORT, REDFISH_SYSTEMS_PATH, startRedfishLab } from './redfish-lab.mjs';
 import { startSnmpLab } from './snmp-lab.mjs';
 import { startHostAgentLab } from './host-agent-lab.mjs';
+import { createProvisioningResources } from './provisioning-resources.mjs';
+import { startProvisioningCore } from './provisioning-core.mjs';
+import { createProvisioningJobs } from './provisioning-jobs.mjs';
+import { isSameOrigin, RequestError, sendJson } from './provisioning-http.mjs';
+import { startProxmoxMonitoring } from './proxmox.mjs';
 
 const dataDirectory = process.env.NMS_DATA_DIR || new URL('./data/', import.meta.url).pathname;
 mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
@@ -21,7 +27,12 @@ database.exec(`
     opened TEXT NOT NULL, cleared TEXT
   );
   CREATE UNIQUE INDEX IF NOT EXISTS active_alarm ON alarms(asset) WHERE cleared IS NULL;
+  CREATE INDEX IF NOT EXISTS alarm_recent ON alarms(opened DESC, id DESC);
 `);
+const resourceManagement = createProvisioningResources(database);
+const provisioningCore = await startProvisioningCore({ database, port: 0 });
+const provisioningJobs = createProvisioningJobs(database, provisioningCore);
+const proxmox = await startProxmoxMonitoring({ configPath: process.env.NMS_PROXMOX_CONFIG });
 const emulator = createEmulator();
 await new Promise(resolve => emulator.listen(Number(process.env.EMULATOR_PORT || 3001), '127.0.0.1', resolve));
 const getAssets = emulator.getAssets;
@@ -65,8 +76,16 @@ const runCollection = createLabCollection({
 const connectionAdmin = createConnectionAdmin(database, labProtocols, runCollection);
 const lastServerSamples = new Map();
 
+const readSnapshot = database.prepare('SELECT body FROM snapshot WHERE id = 1');
+const recentAlarms = database.prepare('SELECT * FROM alarms ORDER BY opened DESC, id DESC LIMIT 100');
+const saveSnapshot = database.prepare('INSERT INTO snapshot VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body');
+const readActive = database.prepare('SELECT * FROM alarms WHERE cleared IS NULL');
+const clearAlarm = database.prepare('UPDATE alarms SET cleared = ? WHERE id = ?');
+const createAlarm = database.prepare('INSERT INTO alarms (asset,severity,opened) VALUES (?,?,?)');
+const checkStorage = database.prepare('SELECT 1 value');
+
 function persistedSnapshot() {
-  const row = database.prepare('SELECT body FROM snapshot WHERE id = 1').get();
+  const row = readSnapshot.get();
   return row ? JSON.parse(row.body) : null;
 }
 
@@ -88,6 +107,19 @@ async function collectProfile(profile, sharedHttp) {
 }
 
 let collectionError = false;
+let snapshotAt = null;
+let dashboard = null;
+let stopping = false;
+let collectionTimer;
+let collectionRound;
+
+function updateDashboard(snapshot) {
+  snapshotAt = snapshot?.observedAt ?? null;
+  const body = JSON.stringify({ snapshot, alarms: recentAlarms.all(), collectionError });
+  const etag = '"' + createHash('sha256').update(body).digest('hex') + '"';
+  dashboard = { body, etag, ready: Boolean(snapshot) };
+}
+
 async function collect() {
   try {
     const sharedHttp = readHttpSnapshot(AbortSignal.timeout(3000));
@@ -100,7 +132,10 @@ async function collect() {
     ]);
     collectionError = !http;
     const snapshot = http?.snapshot ?? persistedSnapshot();
-    if (!snapshot) return;
+    if (!snapshot) {
+      updateDashboard(null);
+      return;
+    }
     const profiles = new Map(connectionAdmin.profilesFor(getAssets()).map(profile => [profile.serverId, profile]));
     const accepted = new Map(updates.filter(update => update && profiles.get(update.profile.serverId)?.revision === update.profile.revision)
       .map(update => [update.profile.serverId, update]));
@@ -117,7 +152,7 @@ async function collect() {
       }
       return noServerSample(asset, 'pending');
     });
-    const active = new Map(database.prepare('SELECT * FROM alarms WHERE cleared IS NULL').all().map(alarm => [alarm.asset, alarm]));
+    const active = new Map(readActive.all().map(alarm => [alarm.asset, alarm]));
     database.exec('BEGIN');
     try {
       for (const update of accepted.values()) connectionAdmin.recordResult(update.profile, 'collection', update.result);
@@ -125,26 +160,34 @@ async function collect() {
         const previous = active.get(asset.id);
         const observation = asset.collectedAt || snapshot.observedAt;
         if (asset.state === 'unknown' || previous?.severity === asset.state) continue;
-        if (previous) database.prepare('UPDATE alarms SET cleared = ? WHERE id = ?').run(observation, previous.id);
+        if (previous) clearAlarm.run(observation, previous.id);
         if (asset.state === 'critical' || asset.state === 'warning') {
-          database.prepare('INSERT INTO alarms (asset,severity,opened) VALUES (?,?,?)').run(asset.id, asset.state, observation);
+          createAlarm.run(asset.id, asset.state, observation);
         }
       }
-      database.prepare('INSERT INTO snapshot VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body').run(JSON.stringify(snapshot));
+      saveSnapshot.run(JSON.stringify(snapshot));
       database.exec('COMMIT');
       for (const [serverId, update] of accepted) lastServerSamples.set(serverId, update);
     } catch (error) {
       database.exec('ROLLBACK');
       throw error;
     }
+    updateDashboard(snapshot);
   } catch (error) {
-    collectionError = true;
+    if (!collectionError || !dashboard) {
+      collectionError = true;
+      updateDashboard(persistedSnapshot());
+    }
     console.error('Collector:', error.message);
   } finally {
-    setTimeout(collect, 5000);
+    if (!stopping) collectionTimer = setTimeout(startCollectionRound, 5000);
   }
 }
-await collect();
+function startCollectionRound() {
+  collectionRound = collect();
+  return collectionRound;
+}
+await startCollectionRound();
 
 const files = {
   '/': ['index.html', 'text/html'],
@@ -156,21 +199,74 @@ const files = {
   '/metrics.css': ['metrics.css', 'text/css'],
   '/structure.js': ['structure.js', 'text/javascript'],
   '/structure.css': ['structure.css', 'text/css'],
+  '/operations.js': ['operations.js', 'text/javascript'],
+  '/provisioning.js': ['provisioning.js', 'text/javascript'],
+  '/provisioning.css': ['provisioning.css', 'text/css'],
+  '/virtualization.js': ['virtualization.js', 'text/javascript'],
+  '/virtualization.css': ['virtualization.css', 'text/css'],
 };
 const staticFiles = new Map(Object.entries(files).map(([route, [name, contentType]]) =>
   [route, { contentType, url: new URL('./public/' + name, import.meta.url) }]
 ));
-createServer(async (req, res) => {
+const webServer = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
   if (path.startsWith('/api/admin/') && await connectionAdmin.handle(req, res, path, getAssets)) return;
-  if (req.method === 'GET' && path === '/downloads/smartship-screenshots.zip') {
+  if (path.startsWith('/api/provisioning/')) {
+    try {
+      if (req.method !== 'GET' && !isSameOrigin(req)) throw new RequestError(403, '같은 출처의 개통 화면에서 다시 요청하세요.');
+      if (await resourceManagement.handle(req, res, path) || await provisioningJobs.handle(req, res, path)) return;
+      sendJson(res, 404, { error: '개통 API 경로를 찾을 수 없습니다.' });
+    } catch (error) {
+      req.resume();
+      if (error instanceof RequestError) sendJson(res, error.status, { error: error.message });
+      else {
+        console.error('Provisioning:', error.code ?? error.name);
+        sendJson(res, 500, { error: '개통 요청을 처리하지 못했습니다.' });
+      }
+    }
+    return;
+  }
+  if (req.method === 'GET' && path === '/api/virtualization') {
+    sendJson(res, 200, proxmox.snapshot());
+    return;
+  }
+  if (req.method === 'GET' && (path === '/api/operations' || path === '/healthz')) {
+    let storageReady = false;
+    try {
+      storageReady = checkStorage.get().value === 1;
+    } catch (error) {
+      console.error('Storage readiness:', error.code ?? error.name);
+    }
+    const age = Date.now() - Date.parse(snapshotAt);
+    const collectorStatus = collectionError ? 'error' : !snapshotAt ? 'waiting' : age > 45000 ? 'stale' : 'success';
+    const ready = storageReady && collectorStatus === 'success';
+    if (path === '/healthz') {
+      sendJson(res, ready ? 200 : 503, { ready, collector: collectorStatus, storage: storageReady });
+      return;
+    }
+    const profiles = (storageReady ? connectionAdmin.profilesFor(getAssets()) : []).map(profile => {
+      const checkedAt = profile.collection?.at ?? null;
+      const delayed = checkedAt && Date.now() - Date.parse(checkedAt) > (profile.intervalSeconds + 15) * 1000 + profile.timeoutMs;
+      const status = profile.status !== 'lab-active' ? profile.status :
+        delayed ? 'stale' : profile.collection?.status ?? 'waiting';
+      return { serverId: profile.serverId, protocol: profile.protocol, status, checkedAt };
+    });
+    sendJson(res, ready ? 200 : 503, {
+      uptimeSeconds: Math.floor(process.uptime()),
+      storage: { ready: storageReady },
+      collector: { status: collectorStatus, lastSnapshotAt: snapshotAt, profiles },
+      provisioning: storageReady ? provisioningJobs.summary() : { stats: {} },
+    });
+    return;
+  }
+  if (req.method === 'GET' && ['/downloads/in-0000-screenshots.zip', '/downloads/smartship-screenshots.zip'].includes(path)) {
     try {
       const archive = await readFile(dataDirectory + '/smartship-screenshots.zip');
       res.writeHead(200, {
         ...headers,
         'Content-Type': 'application/zip',
-        'Content-Disposition': 'attachment; filename="smartship-screenshots.zip"',
+        'Content-Disposition': 'attachment; filename="in-0000-screenshots.zip"',
       }).end(archive);
     } catch (error) {
       res.writeHead(error.code === 'ENOENT' ? 404 : 500, headers).end();
@@ -178,10 +274,13 @@ createServer(async (req, res) => {
     return;
   }
   if (req.method === 'GET' && path === '/api/dashboard') {
-    const snapshot = persistedSnapshot();
-    const alarms = database.prepare('SELECT * FROM alarms ORDER BY opened DESC, id DESC LIMIT 100').all();
-    res.writeHead(snapshot ? 200 : 503, { ...headers, 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ snapshot, alarms, collectionError }));
+    const { body, etag, ready } = dashboard;
+    const cache = { ...headers, 'Cache-Control': 'private, no-cache', ETag: etag };
+    if (ready && req.headers['if-none-match']?.split(',').some(value => [etag, 'W/' + etag, '*'].includes(value.trim()))) {
+      res.writeHead(304, cache).end();
+      return;
+    }
+    res.writeHead(ready ? 200 : 503, { ...cache, 'Content-Type': 'application/json' }).end(body);
     return;
   }
   const file = staticFiles.get(path);
@@ -197,3 +296,27 @@ createServer(async (req, res) => {
   }
   res.writeHead(404, headers).end();
 }).listen(Number(process.env.PORT || 3000), process.env.NMS_BIND_HOST || '0.0.0.0');
+
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
+function shutdown() {
+  stopping = true;
+  clearTimeout(collectionTimer);
+  const deadline = setTimeout(() => process.exit(1), 5000);
+  deadline.unref();
+  webServer.close(async () => {
+    try {
+      await collectionRound;
+      await provisioningJobs.close();
+      await Promise.all([provisioningCore.close(), proxmox.close(), redfish.close(), snmp.close(), hostAgent.close()]);
+      emulator.closeAllConnections();
+      emulator.close(() => {
+        database.close();
+        clearTimeout(deadline);
+      });
+    } catch (error) {
+      console.error('Shutdown:', error.code ?? error.name);
+      process.exitCode = 1;
+    }
+  });
+}

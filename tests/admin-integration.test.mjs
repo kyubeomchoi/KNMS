@@ -75,7 +75,7 @@ function startService(environment) {
         }
         await delay(100);
       } while (!ended && Date.now() < deadline);
-      assert.fail(`SMARTSHIP service never became ready.\n${output}`);
+      assert.fail(`IN-0000 service never became ready.\n${output}`);
     },
     async stop() {
       if (ended) return;
@@ -143,6 +143,22 @@ test('saved admin profiles test and collect through real lab protocols', { timeo
   const { json, profile, response } = makeClient(webPort);
   service = startService(environment);
   await service.ready();
+
+  assert.deepEqual(await json('/healthz'), { ready: true, collector: 'success', storage: true });
+  const operations = await json('/api/operations');
+  assert.equal(operations.collector.profiles.length, 5);
+  assert.equal(operations.provisioning.stats.UNKNOWN, 0);
+  const initialDashboard = await response('/api/dashboard');
+  const etag = initialDashboard.headers.get('etag');
+  assert.match(etag, /^"[0-9a-f]{64}"$/);
+  const conditional = await fetch(`http://${host}:${webPort}/api/dashboard`, { headers: { 'If-None-Match': etag } });
+  assert.equal(conditional.status, 304);
+  assert.equal(await conditional.text(), '');
+  assert.equal((await json('/api/provisioning/resources')).assets.length, 22);
+  await json('/api/provisioning/jobs', {
+    method: 'POST', body: {}, status: 403,
+    headers: { Origin: 'https://unrelated.example', 'Sec-Fetch-Site': 'cross-site' },
+  });
 
   const { protocols, profiles } = await json(profilesPath);
   assert.deepEqual(profiles.map(item => item.serverId), ['SRV-01', 'SRV-02', 'SRV-03', 'SRV-04', 'SRV-05']);

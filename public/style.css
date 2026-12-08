@@ -160,3 +160,30 @@ a.metric:hover { border-color: #5e839d; }
 @media (max-width: 350px) {
   .breadcrumbs > span, .breadcrumbs > b { display: none; }
 }
+
+.capture-toggle, .asset-pagination button {
+  background: #122a3e;
+  border: 1px solid #365671;
+  border-radius: 5px;
+  padding: 5px 8px;
+  color: #a2e4e5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.capture-toggle:hover, .asset-pagination button:hover:not(:disabled) { border-color: #76b9ca; }
+.capture-note {
+  margin: 12px 25px 0;
+  padding: 10px 13px;
+  border-left: 2px solid var(--normal);
+  background: #122438;
+  color: #b5cbe4;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.capture-note strong { margin-right: 8px; color: var(--normal); }
+.asset-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 12px; color: var(--muted); font-size: 12px; }
+.asset-pagination button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 625px) {
+  .capture-note { margin-inline: 11px; }
+  .connection .lab-tag { display: none; }
+}

@@ -1,13 +1,41 @@
 import { mountAdmin } from '/admin.js';
 import { mountMetrics } from '/metrics.js';
 import { mountStructure } from '/structure.js';
+import { mountProvisioning } from '/provisioning.js';
+import { mountOperations } from '/operations.js';
+import { mountVirtualization } from '/virtualization.js';
 
+const captureMode = new URLSearchParams(location.search).get('capture') === '1';
+const captureToggle = document.querySelector('#capture-toggle');
+document.body.classList.toggle('capture-mode', captureMode);
 const content = document.querySelector('#content');
 const names = {
   overview: '통합현황', topology: '네트워크 토폴로지', facilities: '설비 현황',
   racks: '랙 실장도', assets: '자산 인벤토리', traffic: '트래픽 발생',
   quality: '호 설정 품질', processing: '트래픽 처리', alarms: '장애 발생',
-  availability: '설비 가용률', resources: '서버 자원', admin: '관리자 설정',
+  availability: '설비 가용률', resources: '서버 자원', admin: '관리자 설정', operations: '운용 점검', virtualization: 'Proxmox 가상화',
+  provisioning: '개통 대시보드', 'provisioning-resources': '통신 자원',
+  'provisioning-requests': '개통·변경·해지', 'provisioning-status': '개통 작업 현황',
+};
+const captureNotes = {
+  overview: '시험함-A의 전체 장비 상태, 두 랙의 배치, 트래픽 및 활성 장애를 한눈에 확인합니다.',
+  topology: '그룹을 선택해 장비 수와 관측 상태, 시험 연결 경로를 확인합니다.',
+  facilities: '설비 유형별 보유 수량과 정상·주의·장애·미수집 분포를 비교합니다.',
+  racks: '42U 랙 2개의 시험 배치와 서버별 U 위치, 수집 지표를 확인합니다.',
+  assets: 'ID·유형·상태로 관제 자산을 검색합니다. 페이지당 25대씩 표시합니다.',
+  traffic: '시험 트래픽의 시간대별 수신·송신과 주간 전송량을 비교합니다.',
+  quality: '시험 5G 절차의 시도 수와 성공률을 비교하고 원천 확인 항목을 확인합니다.',
+  processing: '합성 GTP·PDCP·Ethernet 트래픽과 절차 성공률을 비교합니다.',
+  alarms: '활성 및 해제 장애를 등급과 설비 유형으로 확인합니다.',
+  availability: '합성 관측 구간의 가용률·관측률과 장애 시간 지표를 확인합니다.',
+  resources: 'CPU, 메모리, 디스크, NIC별 최신 시험 수집 표본과 상위 서버를 확인합니다.',
+  admin: '서버별 연결 설정과 최근 자동 수집·수동 시험의 결과 및 지표 출처를 확인합니다.',
+  virtualization: 'Proxmox 호스트 5대와 API로 볼 수 있는 VM·LXC의 상태와 자원 사용량을 확인합니다.',
+  operations: 'DB와 수집 상태, 실패 또는 대조가 필요한 개통 작업을 확인합니다.',
+  provisioning: '승인된 시험 자원과 개통 작업 상태를 요약합니다.',
+  'provisioning-resources': '번호·단말·SIM·IP 보유 및 할당, 등록 승인과 시험 제작 이력을 확인합니다.',
+  'provisioning-requests': '시험 가입자의 개통·변경·해지 요청과 승인·전송 절차를 확인합니다.',
+  'provisioning-status': '개통 작업과 가입자 상태를 조회하고 처리 및 대조 결과를 추적합니다.',
 };
 const states = { normal: '정상', critical: '장애', warning: '주의', unknown: '미수집' };
 const colors = { normal: '#48e4cb', critical: '#ff748d', warning: '#ffc376', unknown: '#6e85aa' };
@@ -22,6 +50,8 @@ let data;
 let view;
 let structure;
 let filter = '';
+let assetPage = 0;
+const assetPageSize = 25;
 
 function heading(title, description) {
   return `<div class="page-title"><div><h1>${title}</h1><p>${description}</p></div><span class="label">시험함-A · 에뮬레이터</span></div>`;
@@ -87,9 +117,15 @@ function fillAssets() {
   const matching = data.snapshot.assets.filter(asset =>
     [asset.id, asset.type, states[asset.state]].some(value => value?.toLowerCase().includes(search))
   );
+  const maxPage = Math.max(0, Math.ceil(matching.length / assetPageSize) - 1);
+  assetPage = Math.min(assetPage, maxPage);
+  const offset = assetPage * assetPageSize;
   document.querySelector('#asset-count').textContent = `${matching.length}대`;
+  document.querySelector('#asset-prev').disabled = assetPage === 0;
+  document.querySelector('#asset-next').disabled = assetPage === maxPage;
+  document.querySelector('#asset-pagination').textContent = `${assetPage + 1} / ${maxPage + 1} 페이지`;
   document.querySelector('#asset-list').innerHTML = matching.length ? `<div class="scroll"><table><thead><tr><th>자산 ID</th><th>유형</th><th>상태</th><th>랙</th><th>CPU</th></tr></thead><tbody>
-    ${matching.map(asset => `<tr><td><strong>${asset.id}</strong></td><td>${asset.type}</td><td>${badge(asset.state)}</td><td>${asset.rack ?? '—'}</td><td>${asset.cpu == null ? '—' : asset.cpu + '%'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">조건에 맞는 자산이 없습니다.</p>';
+    ${matching.slice(offset, offset + assetPageSize).map(asset => `<tr><td><strong>${asset.id}</strong></td><td>${asset.type}</td><td>${badge(asset.state)}</td><td>${asset.rack ?? '—'}</td><td>${asset.cpu == null ? '—' : asset.cpu + '%'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">조건에 맞는 자산이 없습니다.</p>';
 }
 
 function drawTraffic() {
@@ -145,7 +181,16 @@ function render({ entering = false } = {}) {
   if (view === 'admin') {
     if (entering) {
       content.setAttribute('aria-busy', 'false');
-      mountAdmin(content);
+      mountAdmin(content, { captureMode });
+    }
+    return;
+  }
+  if (['operations','virtualization'].includes(view) || view.startsWith('provisioning')) {
+    if (entering) {
+      content.setAttribute('aria-busy', 'false');
+      if (view === 'operations') mountOperations(content, { captureMode });
+      else if (view === 'virtualization') mountVirtualization(content, { captureMode });
+      else mountProvisioning(content, view, { captureMode });
     }
     return;
   }
@@ -166,10 +211,16 @@ function render({ entering = false } = {}) {
   } else if (view === 'assets') {
     if (!document.querySelector('#asset-search')) {
       content.innerHTML = heading('자산 인벤토리', '관제 대상과 최근 관측 상태를 조회합니다.') +
-        '<article class="panel"><div class="panel-head"><h2 id="asset-count"></h2><input id="asset-search" type="search" placeholder="ID, 유형, 상태 검색" aria-label="자산 검색"></div><div id="asset-list"></div></article>';
+        '<article class="panel"><div class="panel-head"><h2 id="asset-count"></h2><input id="asset-search" type="search" placeholder="ID, 유형, 상태 검색" aria-label="자산 검색"></div><div id="asset-list"></div><div class="asset-pagination"><button type="button" id="asset-prev">이전</button><span id="asset-pagination" aria-live="polite"></span><button type="button" id="asset-next">다음</button></div></article>';
       const search = document.querySelector('#asset-search');
       search.value = filter;
-      search.addEventListener('input', event => { filter = event.target.value; fillAssets(); });
+      search.addEventListener('input', event => {
+        filter = event.target.value;
+        assetPage = 0;
+        fillAssets();
+      });
+      document.querySelector('#asset-prev').addEventListener('click', () => { assetPage -= 1; fillAssets(); });
+      document.querySelector('#asset-next').addEventListener('click', () => { assetPage += 1; fillAssets(); });
     }
     fillAssets();
   } else if (view === 'racks' || view === 'topology') {
@@ -212,7 +263,11 @@ function navigate() {
   structure = null;
   content.replaceChildren();
   document.querySelector('#breadcrumb').textContent = names[view];
-  document.title = `${names[view]} · SMARTSHIP NMS`;
+  document.title = `${names[view]} · IN-0000`;
+  captureToggle.href = (captureMode ? '/' : '/?capture=1') + '#' + view;
+  captureToggle.textContent = captureMode ? '캡처 모드 종료' : '화면 캡처';
+  document.querySelector('.capture-note').hidden = !captureMode;
+  document.querySelector('#capture-description').textContent = captureNotes[view];
   for (const item of document.querySelectorAll('nav [data-view]')) {
     const active = item.dataset.view === view;
     if (active) item.setAttribute('aria-current', 'page');
@@ -246,12 +301,12 @@ async function refresh() {
     health.textContent = '조회 오류';
     health.classList.add('degraded');
     console.error(error);
-    if (!data && view !== 'admin') {
+    if (!data && !['admin', 'operations', 'virtualization'].includes(view) && !view.startsWith('provisioning')) {
       content.setAttribute('aria-busy', 'false');
       content.textContent = '수집 결과를 불러오지 못했습니다. 잠시 후 자동으로 다시 시도합니다.';
     }
   } finally {
-    setTimeout(refresh, 10000);
+    if (!captureMode || !data) setTimeout(refresh, 10000);
   }
 }
 navigate();
