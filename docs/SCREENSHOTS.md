@@ -1,6 +1,6 @@
 # IN-NetDeck 화면 갤러리
 
-LAB 메뉴 18개와 세부 상태를 합쳐 PNG 29장을 수록했습니다. 캡처의 장비, 지표, 가입자와 Proxmox 인벤토리는 시험 데이터입니다. 이미지를 선택하면 해당 원본 PNG가 열립니다.
+LAB 메뉴 18개와 세부 상태를 합쳐 PNG 30장을 수록했습니다. 캡처의 장비, 지표, 가입자와 Proxmox 인벤토리는 시험 데이터입니다. 이미지를 선택하면 해당 원본 PNG가 열립니다.
 
 [README 및 화면 설명](../README.md#화면) · [개발 진척표](PROGRESS.md) · [LAB 운영서](LAB-OPERATIONS.md)
 
@@ -116,9 +116,15 @@ CPU·메모리·디스크·네트워크 I/O별 순위 및 결측 처리.
 
 ### 21 운용 점검
 
-스냅샷 수집, SQLite 조회, 가동시간, 개통 작업 집계.
+SQLite·수집·Proxmox·개통 상태, 마지막 성공/실패, 우선 조치와 진단 JSON.
 
 [![21 운용 점검 화면](screenshots/21-operations.png)](screenshots/21-operations.png)
+
+### 30 선택형 LAB 로그인
+
+격리된 LAB에서 접근 설정을 활성화했을 때 표시하는 화면입니다. viewer는 조회하고 operator는 설정과 개통 작업을 변경합니다.
+
+[![30 선택형 LAB 로그인 화면](screenshots/30-local-login.png)](screenshots/30-local-login.png)
 
 ## 개통
 

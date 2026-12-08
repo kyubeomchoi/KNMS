@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { createPasswordHash } from '../access-control.mjs';
 
 const profilesPath = '/api/admin/profiles';
 const host = '127.0.0.1';
@@ -62,14 +63,14 @@ function startService(environment) {
   });
 
   return {
-    async ready() {
+    async ready(path = profilesPath, enough = data => data.profiles?.length === 5) {
       const deadline = Date.now() + 12000;
       do {
         try {
-          const response = await fetch(`http://${host}:${environment.PORT}${profilesPath}`, {
+          const response = await fetch(`http://${host}:${environment.PORT}${path}`, {
             signal: AbortSignal.timeout(1200),
           });
-          if (response.ok && (await response.json()).profiles?.length === 5) return;
+          if (response.ok && enough(await response.json())) return;
         } catch {
           // The application starts its protocol services before opening HTTP.
         }
@@ -147,6 +148,9 @@ test('saved admin profiles test and collect through real lab protocols', { timeo
   assert.deepEqual(await json('/healthz'), { ready: true, collector: 'success', storage: true });
   const operations = await json('/api/operations');
   assert.equal(operations.collector.profiles.length, 5);
+  assert.ok(operations.incidents.critical > 0);
+  assert.ok(operations.incidents.warning > 0);
+  assert.ok(operations.collector.profiles.every(item => item.code === 'ok' && Number.isFinite(Date.parse(item.lastSuccessAt))));
   assert.equal(operations.provisioning.stats.UNKNOWN, 0);
   const initialDashboard = await response('/api/dashboard');
   const etag = initialDashboard.headers.get('etag');
@@ -248,6 +252,9 @@ test('saved admin profiles test and collect through real lab protocols', { timeo
     assert.equal(asset.managementSource, 'auth-reference');
     assert.equal(asset.cpu, null);
     assert.equal(asset.collectedAt, null);
+    const diagnostics = (await json('/api/operations')).collector.profiles.find(item => item.serverId === id);
+    assert.equal(diagnostics.code, 'auth-reference');
+    assert.equal(diagnostics.lastSuccessAt, null, 'A changed profile must not inherit success from an earlier revision');
     return saved;
   }));
 
@@ -306,4 +313,62 @@ test('saved admin profiles test and collect through real lab protocols', { timeo
     assert.deepEqual(reopened.test, result);
     await verifyDashboard(reopened);
   }
+});
+
+
+test('optional app access protects the real dashboard and enforces viewer or operator permissions', { timeout: 30000 }, async t => {
+  const dataDirectory = await mkdtemp(join(tmpdir(), 'netdeck-app-access-'));
+  let service;
+  t.after(async () => {
+    await service?.stop();
+    await rm(dataDirectory, { recursive: true, force: true });
+  });
+
+  const configPath = join(dataDirectory, 'test-access.json');
+  const passwords = { viewer: 'Test-viewer-session-passphrase!', operator: 'Test-operator-session-passphrase!' };
+  const users = await Promise.all(Object.entries(passwords).map(async ([role,password]) => ({
+    username: role, role, passwordHash: await createPasswordHash(password),
+  })));
+  await writeFile(configPath, JSON.stringify({ version: 1, secureCookies: false, users }), { mode: 0o600, flag: 'wx' });
+  const [port, snmpPort] = await Promise.all([availableWebPort(), availableSnmpPort()]);
+  service = startService({
+    NMS_DATA_DIR: dataDirectory, NMS_ACCESS_CONFIG: configPath, NMS_BIND_HOST: host, PORT: String(port),
+    EMULATOR_PORT: '0', REDFISH_PORT: '0', SNMP_PORT: String(snmpPort), HOST_AGENT_PORT: '0',
+  });
+  await service.ready('/api/session', status => status.enabled && !status.authenticated);
+  const origin = `http://${host}:${port}`;
+  const { json, response } = makeClient(port);
+  const unauthenticated = await fetch(origin, { redirect: 'manual' });
+  assert.equal(unauthenticated.status, 303);
+  assert.equal(unauthenticated.headers.get('location'), '/login');
+  assert.match(await fetch(origin + '/login').then(r => r.text()), /IN-NetDeck/);
+  assert.equal((await fetch(origin + '/healthz')).status, 200);
+  await json('/api/dashboard', { status: 401 });
+
+  async function login(role) {
+    const result = await response('/api/login', {
+      method: 'POST', body: { username: role, password: passwords[role] }, headers: { Origin: origin },
+    });
+    assert.deepEqual(result.data.user, { username: role, role });
+    const cookie = result.headers.get('set-cookie');
+    assert.match(cookie, /HttpOnly; SameSite=Strict/);
+    return { Cookie: cookie.split(';')[0], Origin: origin };
+  }
+
+  const viewer = await login('viewer');
+  const operator = await login('operator');
+  const listings = await json(profilesPath, { headers: viewer });
+  const currentRevision = listings.profiles[0].revision;
+  const request = { method: 'POST', body: { revision: currentRevision } };
+  await json(profilesPath + '/SRV-01/test', { ...request, headers: viewer, status: 403 });
+  const authenticated = await fetch(origin, { headers: viewer });
+  assert.equal(authenticated.status, 200);
+  assert.match(await authenticated.text(), /id="content"/);
+  await json(profilesPath + '/SRV-01/test', { ...request, headers: { ...operator, Origin: 'https://other.example' }, status: 403 });
+  const collected = await json(profilesPath + '/SRV-01/test', { ...request, headers: operator });
+  expectResult(collected.test, 'success', 'ok');
+  const logout = await response('/api/logout', { method: 'POST', body: {}, headers: viewer });
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+  await json('/api/dashboard', { headers: viewer, status: 401 });
+  await json('/api/dashboard', { headers: operator });
 });

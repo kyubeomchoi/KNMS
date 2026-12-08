@@ -1,0 +1,52 @@
+name: Generate IN-NetDeck manuals
+
+on:
+  push:
+    branches: [codex/manuals-build-20261208]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install office rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-noto-cjk python3-docx python3-pil poppler-utils
+      - name: Render and verify DOCX, PDF and ZIP
+        run: |
+          python3 docs/manuals/src/build.py
+          mkdir -p /tmp/knms-lo
+          libreoffice -env:UserInstallation=file:///tmp/knms-lo --headless --convert-to 'pdf:writer_pdf_Export:{"UseLosslessCompression":{"type":"boolean","value":"false"},"Quality":{"type":"long","value":"86"},"ReduceImageResolution":{"type":"boolean","value":"true"},"MaxImageResolution":{"type":"long","value":"150"}}' --outdir docs/manuals docs/manuals/*-Guide.docx
+          cd docs/manuals
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import subprocess
+
+          files = sorted(Path('.').glob('IN-NetDeck-*-Guide.*'))
+          assert len(files) == 4
+          for p in files:
+              assert p.stat().st_size > 10000
+              if p.suffix == '.pdf':
+                  assert 'IN-NetDeck' in subprocess.check_output(['pdftotext', str(p), '-']).decode()
+              else:
+                  with ZipFile(p) as z:
+                      assert z.testzip() is None
+          with ZipFile('IN-NetDeck-Manuals.zip', 'w', ZIP_DEFLATED) as z:
+              for p in files:
+                  z.write(p, p.name)
+          with ZipFile('IN-NetDeck-Manuals.zip') as z:
+              assert z.testzip() is None
+          PY
+      - name: Commit generated manuals on the build branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/manuals/IN-NetDeck-*.pdf docs/manuals/IN-NetDeck-*.docx docs/manuals/IN-NetDeck-Manuals.zip
+          git commit -m 'Build IN-NetDeck editable and PDF manuals'
+          git push origin HEAD:${GITHUB_REF_NAME}
