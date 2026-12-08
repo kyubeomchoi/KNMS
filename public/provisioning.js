@@ -334,12 +334,12 @@ function downloadCsv(filename, headers, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function mountProvisioning(container, view, { captureMode = false } = {}) {
+export function mountProvisioning(container, view, { captureMode = false, readOnly = false } = {}) {
   const state = { resource: 'device', operation: 'ACTIVATE', statusTab: 'subscriptions', search: '', filterState: '', pool: '' };
   const title = views.find(item => item[0] === view)?.[1] ?? views[0][1];
   const root = document.createElement('div');
   root.className = 'prov-page';
-  const canEdit = !captureMode;
+  const canEdit = !captureMode && !readOnly;
   root.innerHTML = `<div class="page-title"><div><h1>${title}</h1><p>${{
     provisioning: '시험 통신자원의 보유·할당 현황과 개통 작업을 확인합니다.',
     'provisioning-resources': '단말·SIM 승인, 번호·IP 대역, 시험 SIM 제작을 관리합니다.',

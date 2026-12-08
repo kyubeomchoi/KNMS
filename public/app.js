@@ -1,3 +1,4 @@
+import { attachAccess, redirectToLogin } from '/access.js';
 import { mountAdmin } from '/admin.js';
 import { mountMetrics } from '/metrics.js';
 import { mountStructure } from '/structure.js';
@@ -9,6 +10,7 @@ const captureMode = new URLSearchParams(location.search).get('capture') === '1';
 const captureToggle = document.querySelector('#capture-toggle');
 document.body.classList.toggle('capture-mode', captureMode);
 const content = document.querySelector('#content');
+const access = await attachAccess(document.querySelector('.connection'));
 const names = {
   overview: '통합현황', topology: '네트워크 토폴로지', facilities: '설비 현황',
   racks: '랙 실장도', assets: '자산 인벤토리', traffic: '트래픽 발생',
@@ -181,7 +183,7 @@ function render({ entering = false } = {}) {
   if (view === 'admin') {
     if (entering) {
       content.setAttribute('aria-busy', 'false');
-      mountAdmin(content, { captureMode });
+      mountAdmin(content, { captureMode, readOnly: access.readOnly });
     }
     return;
   }
@@ -190,7 +192,7 @@ function render({ entering = false } = {}) {
       content.setAttribute('aria-busy', 'false');
       if (view === 'operations') mountOperations(content, { captureMode });
       else if (view === 'virtualization') mountVirtualization(content, { captureMode });
-      else mountProvisioning(content, view, { captureMode });
+      else mountProvisioning(content, view, { captureMode, readOnly: access.readOnly });
     }
     return;
   }
@@ -289,6 +291,10 @@ async function refresh() {
   const health = document.querySelector('#health');
   try {
     const response = await fetch('/api/dashboard', { signal: AbortSignal.timeout(5000) });
+    if (response.status === 401) {
+      redirectToLogin();
+      return;
+    }
     if (!response.ok) throw new Error();
     data = await response.json();
     const observed = new Date(data.snapshot.observedAt);

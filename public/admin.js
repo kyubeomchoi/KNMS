@@ -240,7 +240,8 @@ async function getJson(path, options) {
   return body;
 }
 
-export function mountAdmin(container, { captureMode = false } = {}) {
+export function mountAdmin(container, { captureMode = false, readOnly = false } = {}) {
+  const changesLocked = captureMode || readOnly;
   let mode = 'profiles';
   let catalog;
   let selected;
@@ -296,7 +297,7 @@ export function mountAdmin(container, { captureMode = false } = {}) {
       ${selected ? editor(selected, draft, catalog.protocols) : '<p class="admin-notice">조회할 서버가 없습니다.</p>'}
     </div>`;
     if (selected) {
-      if (captureMode) {
+      if (changesLocked) {
         for (const field of body.querySelectorAll('.admin-form input, .admin-form select, .admin-form button')) field.disabled = true;
       }
       updateJson();
@@ -317,8 +318,8 @@ export function mountAdmin(container, { captureMode = false } = {}) {
     const unavailable = revisionChanged ? '다른 곳에서 설정이 변경됐습니다. 되돌리기로 최신 설정을 불러오세요.'
       : dirty ? '변경사항을 저장한 뒤 시험할 수 있습니다.'
       : selected.status !== 'lab-active' ? '활성화된 시험 지원 프로필에서 사용할 수 있습니다.' : '';
-    testButton.disabled = captureMode || requestPending || Boolean(unavailable);
-    body.querySelector('#admin-test-note').textContent = captureMode ? '캡처 모드에서는 시험 결과를 조회합니다.' : testMessage || unavailable;
+    testButton.disabled = changesLocked || requestPending || Boolean(unavailable);
+    body.querySelector('#admin-test-note').textContent = captureMode ? '캡처 모드에서는 시험 결과를 조회합니다.' : readOnly ? '조회 권한으로 저장된 시험 결과를 확인합니다.' : testMessage || unavailable;
   }
 
   function updateDiagnostics() {
@@ -404,7 +405,7 @@ export function mountAdmin(container, { captureMode = false } = {}) {
       render();
       body.querySelector('[data-admin-defaults]')?.focus();
     } else if ('adminTest' in button.dataset) {
-      if (captureMode) return;
+      if (changesLocked) return;
       requestPending = true;
       const fields = [...body.querySelectorAll('.admin-form input,.admin-form select,.admin-form button')];
       fields.forEach(element => { element.disabled = true; });
@@ -473,7 +474,7 @@ export function mountAdmin(container, { captureMode = false } = {}) {
 
   root.addEventListener('submit', async event => {
     event.preventDefault();
-    if (captureMode || requestPending) return;
+    if (changesLocked || requestPending) return;
     draft = readForm(event.target);
     const fieldset = [...event.target.querySelectorAll('input,select,button')];
     const feedback = body.querySelector('.admin-form .admin-feedback');

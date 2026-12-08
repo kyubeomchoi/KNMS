@@ -14,6 +14,13 @@ import { startProvisioningCore } from './provisioning-core.mjs';
 import { createProvisioningJobs } from './provisioning-jobs.mjs';
 import { isSameOrigin, RequestError, sendJson } from './provisioning-http.mjs';
 import { startProxmoxMonitoring } from './proxmox.mjs';
+import { createAccessControl } from './access-control.mjs';
+
+const bindHost = process.env.NMS_BIND_HOST || '0.0.0.0';
+const access = await createAccessControl({
+  configPath: process.env.NMS_ACCESS_CONFIG,
+  allowInsecureCookies: ['127.0.0.1', '::1', 'localhost'].includes(bindHost),
+});
 
 const dataDirectory = process.env.NMS_DATA_DIR || new URL('./data/', import.meta.url).pathname;
 mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
@@ -28,6 +35,11 @@ database.exec(`
   );
   CREATE UNIQUE INDEX IF NOT EXISTS active_alarm ON alarms(asset) WHERE cleared IS NULL;
   CREATE INDEX IF NOT EXISTS alarm_recent ON alarms(opened DESC, id DESC);
+  CREATE TABLE IF NOT EXISTS collection_success (
+    server_id TEXT PRIMARY KEY,
+    profile_revision INTEGER NOT NULL,
+    collected_at TEXT NOT NULL
+  );
 `);
 const resourceManagement = createProvisioningResources(database);
 const provisioningCore = await startProvisioningCore({ database, port: 0 });
@@ -83,6 +95,12 @@ const readActive = database.prepare('SELECT * FROM alarms WHERE cleared IS NULL'
 const clearAlarm = database.prepare('UPDATE alarms SET cleared = ? WHERE id = ?');
 const createAlarm = database.prepare('INSERT INTO alarms (asset,severity,opened) VALUES (?,?,?)');
 const checkStorage = database.prepare('SELECT 1 value');
+const getIncidentCounts = database.prepare('SELECT severity, count(*) count FROM alarms WHERE cleared IS NULL GROUP BY severity');
+const lastSuccesses = database.prepare('SELECT server_id, profile_revision, collected_at FROM collection_success');
+const rememberSuccess = database.prepare(`
+  INSERT INTO collection_success (server_id, profile_revision, collected_at) VALUES (?, ?, ?)
+  ON CONFLICT(server_id) DO UPDATE SET profile_revision=excluded.profile_revision, collected_at=excluded.collected_at
+`);
 
 function persistedSnapshot() {
   const row = readSnapshot.get();
@@ -155,7 +173,12 @@ async function collect() {
     const active = new Map(readActive.all().map(alarm => [alarm.asset, alarm]));
     database.exec('BEGIN');
     try {
-      for (const update of accepted.values()) connectionAdmin.recordResult(update.profile, 'collection', update.result);
+      for (const update of accepted.values()) {
+        connectionAdmin.recordResult(update.profile, 'collection', update.result);
+        if (update.result.status === 'success') {
+          rememberSuccess.run(update.profile.serverId, update.profile.revision, update.result.at);
+        }
+      }
       for (const asset of snapshot.assets) {
         const previous = active.get(asset.id);
         const observation = asset.collectedAt || snapshot.observedAt;
@@ -191,6 +214,9 @@ await startCollectionRound();
 
 const files = {
   '/': ['index.html', 'text/html'],
+  '/login': ['login.html', 'text/html'],
+  '/access.js': ['access.js', 'text/javascript'],
+  '/access.css': ['access.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   '/admin.js': ['admin.js', 'text/javascript'],
@@ -211,6 +237,22 @@ const staticFiles = new Map(Object.entries(files).map(([route, [name, contentTyp
 const webServer = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+  try {
+    if (await access.handle(req, res, path)) return;
+    if (path.startsWith('/api/') || path.startsWith('/downloads/')) access.authorize(req);
+  } catch (error) {
+    req.resume();
+    if (error instanceof RequestError) sendJson(res, error.status, { error: error.message });
+    else {
+      console.error('Access:', error.code ?? error.name);
+      sendJson(res, 500, { error: '접근 권한을 확인하지 못했습니다.' });
+    }
+    return;
+  }
+  if (req.method === 'GET' && path === '/' && access.enabled && !access.session(req).authenticated) {
+    res.writeHead(303, { ...headers, Location: '/login' }).end();
+    return;
+  }
   if (path.startsWith('/api/admin/') && await connectionAdmin.handle(req, res, path, getAssets)) return;
   if (path.startsWith('/api/provisioning/')) {
     try {
@@ -245,16 +287,27 @@ const webServer = createServer(async (req, res) => {
       sendJson(res, ready ? 200 : 503, { ready, collector: collectorStatus, storage: storageReady });
       return;
     }
+    const successes = new Map((storageReady ? lastSuccesses.all() : []).map(row => [row.server_id, row]));
+    const incidents = { critical: 0, warning: 0 };
+    for (const row of storageReady ? getIncidentCounts.all() : []) {
+      if (Object.hasOwn(incidents, row.severity)) incidents[row.severity] = row.count;
+    }
     const profiles = (storageReady ? connectionAdmin.profilesFor(getAssets()) : []).map(profile => {
       const checkedAt = profile.collection?.at ?? null;
       const delayed = checkedAt && Date.now() - Date.parse(checkedAt) > (profile.intervalSeconds + 15) * 1000 + profile.timeoutMs;
       const status = profile.status !== 'lab-active' ? profile.status :
         delayed ? 'stale' : profile.collection?.status ?? 'waiting';
-      return { serverId: profile.serverId, protocol: profile.protocol, status, checkedAt };
+      const previousSuccess = successes.get(profile.serverId);
+      const sameRevision = previousSuccess?.profile_revision === profile.revision;
+      return {
+        serverId: profile.serverId, protocol: profile.protocol, status, checkedAt,
+        code: profile.collection?.code ?? null,
+        lastSuccessAt: sameRevision ? previousSuccess.collected_at : null,
+      };
     });
     sendJson(res, ready ? 200 : 503, {
       uptimeSeconds: Math.floor(process.uptime()),
-      storage: { ready: storageReady },
+      storage: { ready: storageReady }, incidents,
       collector: { status: collectorStatus, lastSnapshotAt: snapshotAt, profiles },
       provisioning: storageReady ? provisioningJobs.summary() : { stats: {} },
     });
@@ -295,7 +348,7 @@ const webServer = createServer(async (req, res) => {
     return;
   }
   res.writeHead(404, headers).end();
-}).listen(Number(process.env.PORT || 3000), process.env.NMS_BIND_HOST || '0.0.0.0');
+}).listen(Number(process.env.PORT || 3000), bindHost);
 
 process.once('SIGTERM', shutdown);
 process.once('SIGINT', shutdown);
