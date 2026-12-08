@@ -1,0 +1,258 @@
+import { mountAdmin } from '/admin.js';
+import { mountMetrics } from '/metrics.js';
+import { mountStructure } from '/structure.js';
+
+const content = document.querySelector('#content');
+const names = {
+  overview: '통합현황', topology: '네트워크 토폴로지', facilities: '설비 현황',
+  racks: '랙 실장도', assets: '자산 인벤토리', traffic: '트래픽 발생',
+  quality: '호 설정 품질', processing: '트래픽 처리', alarms: '장애 발생',
+  availability: '설비 가용률', resources: '서버 자원', admin: '관리자 설정',
+};
+const states = { normal: '정상', critical: '장애', warning: '주의', unknown: '미수집' };
+const colors = { normal: '#48e4cb', critical: '#ff748d', warning: '#ffc376', unknown: '#6e85aa' };
+const time = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+const dayTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const badge = (state) => `<span class="badge ${state}"><i></i>${states[state] ?? '미수집'}</span>`;
+let data;
+let view;
+let structure;
+let filter = '';
+
+function heading(title, description) {
+  return `<div class="page-title"><div><h1>${title}</h1><p>${description}</p></div><span class="label">시험함-A · 에뮬레이터</span></div>`;
+}
+
+function alarmTable(alarms, compact = false) {
+  if (!alarms.length) return '<p class="empty">표시할 장애가 없습니다.</p>';
+  return `<div class="scroll"><table><thead><tr><th>등급</th><th>대상</th><th>발생 시각</th>${compact ? '' : '<th>상태</th><th>해제 시각</th>'}</tr></thead><tbody>
+    ${alarms.map(alarm => `<tr><td>${badge(alarm.severity)}</td><td><strong>${alarm.asset}</strong></td><td>${dayTime.format(new Date(alarm.opened))}</td>${compact ? '' : `<td>${alarm.cleared ? '해제' : '발생 중'}</td><td>${alarm.cleared ? dayTime.format(new Date(alarm.cleared)) : '—'}</td>`}</tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+function rackPreview(assets) {
+  return [1, 2].map(rack => {
+    const servers = assets.filter(asset => asset.rack === rack);
+    return `<a href="#racks" class="visual-rack"><div class="cabinet" aria-hidden="true"><div class="rack-cap"></div><div class="rack-face">
+      ${servers.map(server => `<div class="chassis ${server.state}"><i></i><b></b><em></em></div>`).join('')}
+      </div><div class="rack-side"></div></div><span class="visual-rack-label"><strong>RACK–0${rack}</strong><small>${servers.length}대 실장</small></span></a>`;
+  }).join('');
+}
+
+function overview(assets, alarms) {
+  const count = state => assets.filter(asset => asset.state === state).length;
+  const active = alarms.filter(alarm => !alarm.cleared);
+  const cards = [
+    ['관제 자산', assets.length, '등록된 시험 자산', '◇', 'neutral', 'assets'],
+    ['정상 자산', count('normal'), '최근 수집 기준', '✓', 'normal', 'facilities'],
+    ['장애 자산', count('critical'), '최근 수집 기준', '△', 'critical', 'alarms'],
+    ['주의 자산', count('warning'), '최근 수집 기준', '!', 'warning', 'alarms'],
+  ];
+  const stateOrder = ['normal', 'warning', 'critical', 'unknown'];
+  const ring = stateOrder.map((state, index) => {
+    const start = stateOrder.slice(0, index).reduce((total, s) => total + count(s), 0) / assets.length * 100;
+    return `${colors[state]} ${start}% ${start + count(state) / assets.length * 100}%`;
+  }).join(', ');
+
+  return heading('통합현황', '시험함-A의 자산, 랙 배치 및 네트워크 수집 상태') +
+    `<section class="metrics" aria-label="자산 상태 요약">${cards.map(([name, value, detail, icon, state, target]) =>
+      `<a class="metric" href="#${target}"><span class="metric-label">${name}<i class="${state}" aria-hidden="true">${icon}</i></span><strong>${value.toLocaleString('ko-KR')}</strong><small>${detail}</small></a>`
+    ).join('')}</section>
+    <section class="upper">
+      <article class="panel visual-panel"><div class="panel-head"><div><h2>함내 네트워크 구성</h2><p>시험함-A · 물리서버 5대 · 랙 2개</p></div><a class="link" href="#topology">토폴로지 <span aria-hidden="true">↗</span></a></div>
+        <div class="floor"><div class="floor-plane"></div><div class="rack-network" aria-hidden="true"></div><div class="floor-racks">${rackPreview(assets)}</div>
+          <div class="floor-legend"><span>${badge('normal')}</span><span>${badge('warning')}</span><span>${badge('critical')}</span><span>${badge('unknown')}</span></div>
+        </div>
+      </article>
+      <article class="panel state-panel"><div class="panel-head"><div><h2>장비 상태 분포</h2><p>전체 시험 인벤토리</p></div></div>
+        <div class="status-ring" style="--ring: conic-gradient(${ring})" aria-hidden="true"><div><strong>${assets.length}</strong><small>전체 자산</small></div></div>
+        <div class="distribution">${stateOrder.map(state => `<div><span><i class="${state}"></i>${states[state]}</span><b>${count(state)}대</b></div>`).join('')}</div>
+      </article>
+    </section>
+    <section class="lower">
+      <article class="panel"><div class="panel-head"><div><h2>네트워크 트래픽</h2><p>24시간 시험 패턴 · Mbps</p></div><a class="link" href="#traffic">상세 <span aria-hidden="true">↗</span></a></div>
+        <div class="legend"><span>수신</span><span>송신</span></div>
+        <div class="chart"><canvas id="traffic" role="img" aria-label="24시간 시험 트래픽 수신 및 송신 추이"></canvas></div>
+      </article>
+      <article class="panel"><div class="panel-head"><div><h2>활성 장애 · 주의</h2><p>미해제 이벤트 ${active.length}건 · KST</p></div><a class="link" href="#alarms">전체 <span aria-hidden="true">↗</span></a></div>${alarmTable(active.slice(0, 5), true)}</article>
+    </section>`;
+}
+
+function fillAssets() {
+  const search = filter.trim().toLowerCase();
+  const matching = data.snapshot.assets.filter(asset =>
+    [asset.id, asset.type, states[asset.state]].some(value => value?.toLowerCase().includes(search))
+  );
+  document.querySelector('#asset-count').textContent = `${matching.length}대`;
+  document.querySelector('#asset-list').innerHTML = matching.length ? `<div class="scroll"><table><thead><tr><th>자산 ID</th><th>유형</th><th>상태</th><th>랙</th><th>CPU</th></tr></thead><tbody>
+    ${matching.map(asset => `<tr><td><strong>${asset.id}</strong></td><td>${asset.type}</td><td>${badge(asset.state)}</td><td>${asset.rack ?? '—'}</td><td>${asset.cpu == null ? '—' : asset.cpu + '%'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">조건에 맞는 자산이 없습니다.</p>';
+}
+
+function drawTraffic() {
+  const canvas = document.querySelector('#traffic');
+  if (!canvas) return;
+  const traffic = data.snapshot.traffic;
+  if (!traffic?.length) return;
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!width || !height) return;
+  const scale = devicePixelRatio || 1;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  const left = 33, right = width - 11, top = 14, bottom = height - 26;
+  const maximum = Math.max(120, Math.ceil(Math.max(...traffic.map(point => Math.max(point.rx, point.tx))) / 30) * 30);
+  const y = value => bottom - value / maximum * (bottom - top);
+  const x = hour => left + hour / 23 * (right - left);
+  ctx.font = '11px system-ui';
+  for (const value of [0, maximum / 4, maximum / 2, maximum * .75, maximum]) {
+    ctx.fillStyle = '#8b9fba';
+    ctx.fillText(value, 0, y(value) + 4);
+    ctx.strokeStyle = '#20354c';
+    ctx.beginPath();
+    ctx.moveTo(left, y(value));
+    ctx.lineTo(right, y(value));
+    ctx.stroke();
+  }
+  for (const hour of width < 400 ? [0, 6, 12, 18, 23] : [0, 4, 8, 12, 16, 20, 23]) {
+    ctx.textAlign = hour === 23 ? 'right' : 'center';
+    ctx.fillText(String(hour).padStart(2, '0') + ':00', x(hour), height - 6);
+  }
+  for (const [key, color] of [['rx', '#48e4cb'], ['tx', '#7f9cff']]) {
+    const points = traffic.map(point => [x(point.hour), y(point[key])]);
+    ctx.beginPath();
+    points.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.lineTo(points.at(-1)[0], bottom);
+    ctx.lineTo(points[0][0], bottom);
+    ctx.closePath();
+    const gradient = ctx.createLinearGradient(0, top, 0, bottom);
+    gradient.addColorStop(0, color + '30');
+    gradient.addColorStop(1, color + '02');
+    ctx.fillStyle = gradient;
+    ctx.fill();
+  }
+}
+
+function render({ entering = false } = {}) {
+  if (view === 'admin') {
+    if (entering) {
+      content.setAttribute('aria-busy', 'false');
+      mountAdmin(content);
+    }
+    return;
+  }
+  if (!data?.snapshot) {
+    if (entering) {
+      content.setAttribute('aria-busy', 'true');
+      content.innerHTML = '<p class="muted">시험 데이터를 불러오는 중입니다.</p>';
+    }
+    return;
+  }
+  content.setAttribute('aria-busy', 'false');
+  const { snapshot, alarms } = data;
+  if (view === 'overview') {
+    const focusLink = content.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    content.innerHTML = overview(snapshot.assets, alarms);
+    drawTraffic();
+    if (focusLink) content.querySelector(`a[href="${focusLink}"]`)?.focus({ preventScroll: true });
+  } else if (view === 'assets') {
+    if (!document.querySelector('#asset-search')) {
+      content.innerHTML = heading('자산 인벤토리', '관제 대상과 최근 관측 상태를 조회합니다.') +
+        '<article class="panel"><div class="panel-head"><h2 id="asset-count"></h2><input id="asset-search" type="search" placeholder="ID, 유형, 상태 검색" aria-label="자산 검색"></div><div id="asset-list"></div></article>';
+      const search = document.querySelector('#asset-search');
+      search.value = filter;
+      search.addEventListener('input', event => { filter = event.target.value; fillAssets(); });
+    }
+    fillAssets();
+  } else if (view === 'racks' || view === 'topology') {
+    if (!structure) structure = mountStructure(content, snapshot, view);
+    else structure.update(snapshot);
+  } else if (view === 'alarms') {
+    const active = alarms.filter(alarm => !alarm.cleared);
+    const counts = [
+      ['활성 장애', active.filter(alarm => alarm.severity === 'critical').length, 'critical'],
+      ['활성 주의', active.filter(alarm => alarm.severity === 'warning').length, 'warning'],
+      ['해제 기록', alarms.length - active.length, 'normal'],
+    ];
+    const types = new Map(snapshot.assets.map(asset => [asset.id, asset.type]));
+    const byType = new Map();
+    for (const alarm of alarms) {
+      const type = types.get(alarm.asset) ?? '미분류';
+      const row = byType.get(type) ?? { critical: 0, warning: 0, cleared: 0 };
+      row[alarm.cleared ? 'cleared' : alarm.severity] += 1;
+      byType.set(type, row);
+    }
+    content.innerHTML = heading('장애 발생 현황', '시험 이벤트의 장애 등급과 최근 해제 이력 · KST') +
+      `<section class="metrics alarm-metrics">${counts.map(([label, value, state]) => `<div class="metric"><span class="metric-label">${label}<i class="${state}" aria-hidden="true">●</i></span><strong>${value}<small> 건</small></strong></div>`).join('')}</section>
+        <section class="lower">
+          <article class="panel"><div class="panel-head"><div><h2>최근 장애 이력</h2><p>최근 ${alarms.length}건</p></div></div>${alarmTable(alarms)}</article>
+          <article class="panel"><div class="panel-head"><div><h2>설비 유형별 이벤트</h2><p>최근 장애 이력 기준</p></div></div><div class="scroll"><table><thead><tr><th>설비</th><th>장애</th><th>주의</th><th>해제</th></tr></thead><tbody>${[...byType.entries()].map(([type, row]) => `<tr><td>${type}</td><td>${row.critical}</td><td>${row.warning}</td><td>${row.cleared}</td></tr>`).join('')}</tbody></table></div></article>
+        </section>`;
+  } else {
+    mountMetrics(content, snapshot, alarms, view);
+  }
+}
+
+function navigate() {
+  const hash = location.hash.slice(1);
+  if (hash === 'content') return;
+  const next = Object.hasOwn(names, hash) ? hash : 'overview';
+  if (next === view) return;
+  const previousView = view;
+  view = next;
+  structure?.destroy();
+  structure = null;
+  content.replaceChildren();
+  document.querySelector('#breadcrumb').textContent = names[view];
+  document.title = `${names[view]} · SMARTSHIP NMS`;
+  for (const item of document.querySelectorAll('nav [data-view]')) {
+    const active = item.dataset.view === view;
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  }
+  render({ entering: true });
+  if (previousView) content.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+window.addEventListener('hashchange', navigate);
+window.addEventListener('resize', drawTraffic);
+document.querySelector('.skip-link').addEventListener('click', event => {
+  event.preventDefault();
+  content.focus();
+});
+
+async function refresh() {
+  const health = document.querySelector('#health');
+  try {
+    const response = await fetch('/api/dashboard', { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error();
+    data = await response.json();
+    const observed = new Date(data.snapshot.observedAt);
+    const stale = Date.now() - observed.getTime() > 45000;
+    health.textContent = data.collectionError ? '수집 오류' : stale ? '갱신 지연' : '수집기 정상';
+    health.classList.toggle('degraded', stale || data.collectionError);
+    document.querySelector('#updated').textContent = `${time.format(observed)} KST`;
+    render();
+  } catch (error) {
+    health.textContent = '조회 오류';
+    health.classList.add('degraded');
+    console.error(error);
+    if (!data && view !== 'admin') {
+      content.setAttribute('aria-busy', 'false');
+      content.textContent = '수집 결과를 불러오지 못했습니다. 잠시 후 자동으로 다시 시도합니다.';
+    }
+  } finally {
+    setTimeout(refresh, 10000);
+  }
+}
+navigate();
+refresh();

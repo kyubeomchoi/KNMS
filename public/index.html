@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SMARTSHIP NMS</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/structure.css">
+<link rel="stylesheet" href="/metrics.css">
+<link rel="stylesheet" href="/admin.css">
+<script src="/app.js" type="module"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">본문으로 이동</a>
+<aside class="sidebar">
+  <a class="brand" href="#overview" aria-label="SMARTSHIP NMS 통합현황">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span><strong>SMARTSHIP</strong><small>NETWORK MANAGEMENT</small></span>
+  </a>
+  <div class="site-select" aria-label="현재 관제 사이트"><span class="site-icon" aria-hidden="true">◇</span><div><strong>시험함-A</strong><small>시험 데이터셋</small></div><i></i></div>
+  <nav aria-label="관제 메뉴">
+    <p>관제</p>
+    <a href="#overview" data-view="overview"><span aria-hidden="true">▦</span>통합현황</a>
+    <a href="#topology" data-view="topology"><span aria-hidden="true">♧</span>네트워크 토폴로지</a>
+    <a href="#facilities" data-view="facilities"><span aria-hidden="true">⊞</span>설비 현황</a>
+    <a href="#racks" data-view="racks"><span aria-hidden="true">▤</span>랙 실장도</a>
+    <a href="#assets" data-view="assets"><span aria-hidden="true">◇</span>자산 인벤토리</a>
+    <p>성능·장애</p>
+    <a href="#traffic" data-view="traffic"><span aria-hidden="true">⌁</span>트래픽 발생</a>
+    <a href="#quality" data-view="quality"><span aria-hidden="true">◎</span>호 설정 품질</a>
+    <a href="#processing" data-view="processing"><span aria-hidden="true">⇄</span>트래픽 처리</a>
+    <a href="#alarms" data-view="alarms"><span aria-hidden="true">△</span>장애 발생</a>
+    <a href="#availability" data-view="availability"><span aria-hidden="true">◴</span>설비 가용률</a>
+    <a href="#resources" data-view="resources"><span aria-hidden="true">▥</span>서버 자원</a>
+    <p>시스템 관리</p>
+    <a href="#admin" data-view="admin"><span aria-hidden="true">⚙</span>관리자 설정</a>
+  </nav>
+  <div class="sidebar-foot"><span aria-hidden="true">◉</span><div>클라우드 개발 환경<small>LAB · 에뮬레이터</small></div></div>
+</aside>
+<div class="workspace">
+  <header class="topbar">
+    <div class="breadcrumbs"><span>운영 관제</span><b aria-hidden="true">/</b><strong id="breadcrumb">통합현황</strong></div>
+    <div class="connection"><span class="lab-tag">LAB</span><span id="health">수집 확인 중</span><time id="updated"></time></div>
+  </header>
+  <main id="content" tabindex="-1" aria-busy="true"><p class="muted">시험 데이터를 불러오는 중입니다.</p></main>
+</div>
+</body>
+</html>

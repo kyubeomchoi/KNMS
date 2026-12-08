@@ -1,0 +1,219 @@
+# SMARTSHIP NMS
+
+SMARTSHIP NMS는 시험함의 설비 상태, 네트워크 트래픽, 서버 자원과 장애 이력을 확인하는 관제 개발판입니다. 관리자 화면에서 응용서버 5대의 연결 프로필을 설정하고, 지원하는 시험 프로토콜의 연결과 자동 수집 결과를 확인할 수 있습니다. 시험 인벤토리는 339대이며 물리서버를 42U 랙 2개에 3대와 2대로 배치했습니다.
+
+**현재 배포 범위는 LAB입니다.** 인벤토리와 표본은 합성 데이터입니다. HTTP, Redfish HTTPS, SNMPv3 authPriv, Host Agent HTTPS는 실제 소켓으로 로컬 시험 서비스와 통신합니다. 실장비 적합성 및 운영 반입 승인 상태는 미검증입니다.
+
+## 구현률과 운영 준비도
+
+2026-12-08 기준입니다. 아래 분모는 평가 범위를 각각 명시합니다. 화면 수, 프로토콜 수, 운영 조건은 서로 다른 단위입니다.
+
+| 평가 범위 | 구현·통과 / 전체 | 비율 | 판정 기준 |
+| --- | ---: | ---: | --- |
+| 이번 LAB 관제 화면 | 12 / 12 | 100% | 각 메뉴에서 합성 데이터 또는 관리 기능 표시 |
+| 관리자 프로토콜 옵션 | 9 / 9 | 100% | 서버별 설정 입력, 검증, 저장 및 JSON 내보내기 |
+| LAB 통신 지원 | 4 / 9 | 44% | 저장 프로필을 통해 해당 프로토콜의 로컬 시험 엔드포인트에 요청 또는 푸시 |
+| 공급사 실장비 검증 | 0 / 4 | 0% | 위 4개 시험 경로의 유형을 운영 대상과 실제 구성으로 검증한 건수 |
+| 마스터 문서 §12 단계 통과 | 0 / 6 | 0% | 해당 단계의 조건을 전부 충족하고 검증한 경우만 집계 |
+| 운영 반입 조건 | 0 / 8 | 0% | 아래 항목별 실행 결과와 승인 또는 책임자 확인이 확보된 경우만 집계 |
+
+마스터 문서의 M01–M44와 개통 P01–P15는 요구사항별 검증이 남아 있어 전체 기능 진척률 산정은 보류합니다.
+
+| 마스터 단계 | 현재 상태 | 구현 확인 범위와 통과에 필요한 작업 |
+| --- | --- | --- |
+| G0 · 개발 골격 | 부분 구현 | 단일 실행 명령, SQLite, 패키지 잠금파일, 출처 분석 화면이 있습니다. 전체 요구사항 추적표와 운영 배포 골격을 작성해야 합니다. |
+| G1 · 인증과 첫 전체 수집 경로 | 부분 구현 | 시험 프로토콜 → Collector → DB → 장애 → UI 경로가 있습니다. 제품 로그인, 객체 범위 RBAC, 변경 감사와 운영 어댑터 검증이 필요합니다. |
+| G2 · 관제 도메인 | 부분 구현 | 토폴로지·2랙·설비·자산·장애·성능 화면이 있습니다. 자산 CRUD와 실장 편집, 규칙·상하한·히스테리시스, ACK·정비, 보고서와 M01–M44 추적 시험이 필요합니다. |
+| G3 · Agent와 Probe | 부분 구현 | 합성 Host Agent HTTPS 푸시를 지원합니다. 실제 Rocky Linux Agent, 프로세스·NIC·mount 실측, 등록·철회, 내구 큐와 재전송, 승인된 품질 Probe가 필요합니다. |
+| G4 · 개통 | 미착수 | 별도 권한·데이터 영역에서 SIM·단말·번호·IP, 승인·예약, 외부 작업·중복 방지, Core 에뮬레이터와 P01–P15 시험이 필요합니다. |
+| G5 · 운영 검증 | 부분 구현 | LAB 기능과 오류 응답을 확인했습니다. 보안 전체 시험, 운영 패키지, 장시간 부하·이력, 백업 복원, 다중 노드 및 실장비 시험이 필요합니다. |
+
+## 화면
+
+![통합현황 화면의 시험함 상태, 자산 및 트래픽 요약](docs/screenshots/01-overview.png)
+
+| 메뉴 | URL 해시 | 화면 설명 |
+| --- | --- | --- |
+| 통합현황 | `#overview` | 자산·장애수, 트래픽과 수집 상태 요약 |
+| 네트워크 토폴로지 | `#topology` | 시험함의 그룹별 연결 관계와 선택한 장비의 상태 |
+| 설비 현황 | `#facilities` | 유형별 설비 수량과 상태, 5G 설비의 규격 확인 항목 |
+| 랙 실장도 | `#racks` | 랙 2개, 물리서버 5대, U 위치와 서버 상세, 정면·3D 보기 |
+| 자산 인벤토리 | `#assets` | 장비 ID·유형·상태 검색 |
+| 트래픽 발생 | `#traffic` | 합성 주간 전송량과 서비스·PDCP·AIR 추이 |
+| 호 설정 품질 | `#quality` | RRC·NR HO·DRB·PDU 세션의 절차별 시도수와 성공률 |
+| 트래픽 처리 | `#processing` | GTP·PDCP·Ethernet 트래픽과 등록·인증·QoS Flow 성공률 |
+| 장애 발생 | `#alarms` | 발생과 해제 이력, 등급과 자산 유형 현황 |
+| 설비 가용률 | `#availability` | 합성 30일 관측 구간별 가용률·관측률·MTBF·MTTR |
+| 서버 자원 | `#resources` | CPU, 메모리, 디스크, 네트워크 I/O별 상위 5대와 미수집 제외 |
+| 관리자 설정 | `#admin` | 서버별 JSON 프로필, 연결 시험과 자동 수집 결과, 지표 출처 분석 |
+
+자원 순위는 지표마다 독립 계산합니다. 시험 호 설정 성공률은 `sum(success) / sum(attempt)`를 사용합니다. 가용률은 정상과 장애로 관측된 구간에서, 관측률은 정비 제외 구간에서 따로 계산합니다. 가용성 화면의 30일 표본은 합성 시나리오입니다. 실제 가용성, SLA, MTTF를 산정하려면 추적 가능한 기간별 운영 기록이 필요합니다.
+
+ERAB, SR(POD), REGI(DU), Mir MAC 등은 시안의 명칭을 유지하고 공급사 정의·계층·분모를 확인할 때까지 매핑 대기로 표시합니다. 세부 출처와 에이전트 설치 조건은 **관리자 설정 → 지표 출처·연동 분석**에 있습니다.
+
+<details>
+<summary>화면 캡처</summary>
+
+| 관제·구성 | 성능·장애 |
+| --- | --- |
+| [네트워크 토폴로지](docs/screenshots/02-topology.png) | [트래픽 발생](docs/screenshots/06-traffic.png) |
+| [설비 현황](docs/screenshots/03-facilities.png) | [호 설정 품질](docs/screenshots/07-quality.png) |
+| [랙 실장도](docs/screenshots/04-racks.png) | [트래픽 처리](docs/screenshots/08-processing.png) |
+| [자산 인벤토리](docs/screenshots/05-assets.png) | [장애 발생](docs/screenshots/09-alarms.png) |
+| [서버 연결 프로필](docs/screenshots/12-admin-profiles.png) | [설비 가용률](docs/screenshots/10-availability.png) |
+| [랙 3D 보기](docs/screenshots/13-racks-3d.png) | [서버 자원](docs/screenshots/11-resources.png) |
+| [지표 출처·연동 분석](docs/screenshots/14-admin-source-matrix.png) | [수동 연결 시험 성공](docs/screenshots/15-admin-test-success.png) · [실패](docs/screenshots/16-admin-test-failure.png) |
+
+</details>
+
+## 실행
+
+Node.js 24 이상, npm과 PATH에서 실행 가능한 OpenSSL 3.x가 필요합니다. `npm ci`는 잠금파일의 의존성을 내려받습니다. 시험용 HTTPS의 로컬 CA와 서버 인증서는 실행 시 생성됩니다. 브라우저는 앱의 로컬 정적 파일을 이용합니다.
+
+~~~bash
+node --version
+npm --version
+openssl version
+npm ci
+NMS_BIND_HOST=127.0.0.1 npm start
+~~~
+
+실행 후 `http://localhost:3000/`에 접속합니다. 앱 내 제품 로그인과 최초 관리자 설정은 미구현입니다. 위 로컬 명령은 웹 UI를 루프백에 바인딩합니다. 접근이 통제된 클라우드 미리보기에서는 웹 바인딩의 기본값 `0.0.0.0`을 사용합니다. 실행을 끝낼 때는 터미널에서 `Ctrl+C`를 누릅니다.
+
+| 환경 변수 | 기본값 | 용도 |
+| --- | --- | --- |
+| `NMS_BIND_HOST` | `0.0.0.0` | 웹 UI와 API의 바인딩 주소. 로컬 검증은 `127.0.0.1` 사용. |
+| `PORT` | `3000` | 웹 UI와 조회·관리 API의 TCP 포트 |
+| `EMULATOR_PORT` | `3001` | 루프백 HTTP 스냅샷과 시험 시나리오 |
+| `REDFISH_PORT` | `3002` | 루프백 Redfish HTTPS TCP 포트 |
+| `SNMP_PORT` | `3161` | 루프백 SNMPv3 UDP 포트, 1024–65535 |
+| `HOST_AGENT_PORT` | `3445` | 루프백 Host Agent HTTPS 수신 TCP 포트 |
+| `NMS_DATA_DIR` | 프로젝트 디렉터리의 `data/` | 스냅샷·장애·연결 프로필·진단을 담은 `lab.sqlite` 디렉터리 |
+
+포트를 바꿀 때는 관리자 화면에서 시험 기본값을 다시 적용한 뒤 프로필을 저장합니다. 저장 프로필의 엔드포인트가 현재 시험 리스너와 일치해야 통신합니다. 별도 DB와 포트로 시험 변경을 격리할 수 있습니다.
+
+~~~bash
+NMS_BIND_HOST=127.0.0.1 NMS_DATA_DIR="$(mktemp -d)" PORT=3300 EMULATOR_PORT=3301 \
+  REDFISH_PORT=3302 SNMP_PORT=3261 HOST_AGENT_PORT=3446 npm start
+~~~
+
+LAB 데이터를 이관할 때는 먼저 앱을 정지하고 `NMS_DATA_DIR` 전체를 보존합니다. 별도의 비어 있는 데이터 디렉터리에 복사한 뒤 테스트 포트로 실행하여 프로필과 장애 목록을 확인합니다. 운영용 백업 자동화, 무중단 백업 정책 및 장애 복원 시험은 아래 운영 준비 항목에 포함됩니다.
+
+## 서버별 프로필 설정과 시험
+
+1. `/#admin`의 **서버 연결 프로필**에서 서버를 고릅니다.
+2. **연동 프로토콜**을 선택합니다. Redfish, SNMPv3, Host Agent는 **시험 기본값 적용**으로 현재 인스턴스의 주소·포트·경로·참조명을 채울 수 있습니다.
+3. **수집 주기 (초)**, **타임아웃 (ms)**, 활성화 상태를 확인하고 **프로필 저장**을 누릅니다. 자격증명에는 아래 표의 참조명을 입력합니다.
+4. **저장 프로필 연결 시험**을 누릅니다. 수동 시험은 연결 결과만 기록합니다. 다음 자동 수집에서는 같은 저장 프로필을 사용해 관제 표본을 갱신합니다.
+5. **설정 JSON 보기**로 편집 값을 확인하고 **JSON 내보내기**로 전체 서버의 저장 설정을 내려받습니다. 프로필 단위의 동시 변경은 `revision`으로 검사합니다.
+
+| 프로토콜 | LAB 기본 연결 정보 | 수집 범위 |
+| --- | --- | --- |
+| HTTP/JSON · `emulator-http` | `127.0.0.1:3001`, `/snapshot`, 참조명 비어 있음 | 시험 인벤토리·현재 상태·자원 표본과 시나리오 |
+| Redfish/HTTPS · `redfish` | `127.0.0.1:3002`, `/redfish/v1/Systems`, `lab/redfish` | 읽기 전용 ComputerSystem 건강·전원 상태, 물리 메모리 용량·프로세서 수. OS 사용률은 미수집. |
+| SNMPv3 authPriv · `snmp-v3` | `127.0.0.1:3161/udp`, 경로 비어 있음, `lab/snmpv3` | 시험 MIB GET, SHA-256 인증·AES 프라이버시, 상태·자원·속도. 문서용 PEN 32473 사용. |
+| Host Agent/HTTPS · `agent-https` | `127.0.0.1:3445`, `/v1/telemetry`, `lab-host-agent-token` | 합성 송신기가 검증된 TLS·서버별 임시 Bearer로 푸시. 수신기가 서버 ID·표본 ID·지표 범위 검사. |
+
+Redfish는 `/redfish/v1/Systems/SRV-01`처럼 선택한 서버에 맞는 멤버 경로도 지원합니다. REST/HTTPS, Syslog/TLS, SFTP, 가상화 API와 HTTPS 품질 Probe는 **설정만 저장**합니다. 시험 수집기는 서비스별 루프백 엔드포인트와 경로를 검사합니다.
+
+시험 자격증명 참조명은 실행 중 생성한 임시 비밀을 가리킵니다. 내보내기와 관리자 응답에는 참조명만 포함합니다. 비활성 또는 실패 프로필의 지표는 미수집으로 표시합니다. 미수집 상태에서 활성 장애를 유지하고, 이후 정상 표본을 받으면 해제로 기록합니다.
+
+아래는 최초 저장 전 `SRV-01`의 Redfish 프로필 예시입니다. 이후 저장에서는 API에서 조회한 현재 `revision`을 사용합니다.
+
+~~~json
+{
+  "protocol": "redfish",
+  "host": "127.0.0.1",
+  "port": 3002,
+  "path": "/redfish/v1/Systems",
+  "intervalSeconds": 15,
+  "timeoutMs": 3000,
+  "credentialRef": "lab/redfish",
+  "enabled": true,
+  "revision": 0
+}
+~~~
+
+### 내부 API와 재현 예시
+
+| 요청 | 동작 |
+| --- | --- |
+| `GET /api/dashboard` | 최근 스냅샷, 장애 이력 최대 100건 및 수집 오류 여부 |
+| `GET /api/admin/profiles` | 지원 프로토콜, 서버별 설정, 현재 버전의 수동 시험·자동 수집 결과 |
+| `PUT /api/admin/profiles/{serverId}` | JSON 프로필 저장. 현재 `revision`이 필요하며 충돌 시 409 응답. |
+| `POST /api/admin/profiles/{serverId}/test` | `{"revision":0}` 형태로 저장한 버전을 시험. 프로토콜 실패는 `test.status`와 `test.code`에 표시. |
+| `GET /api/admin/profiles/export` | `schemaVersion`과 `dataset: "lab"`을 포함한 JSON 내보내기 |
+
+~~~bash
+curl -fsS http://127.0.0.1:3000/api/dashboard
+curl -fsS http://127.0.0.1:3000/api/admin/profiles
+~~~
+
+기본 시험 프로필에서 아래 명령으로 장애·주의 상태를 변경할 수 있습니다. 정상 상태가 다음 유효 표본에 반영되면 해제 이력이 표시됩니다. `demo`로 되돌리면 새 발생 이력이 기록됩니다.
+
+~~~bash
+curl -fsS -X PUT 'http://127.0.0.1:3001/scenario?mode=normal'
+# 다음 수집 후 장애 화면 또는 GET /api/dashboard에서 확인
+curl -fsS -X PUT 'http://127.0.0.1:3001/scenario?mode=demo'
+~~~
+
+## 구성과 데이터 출처
+
+~~~mermaid
+flowchart LR
+    HTTP[HTTP 시험 스냅샷] --> Collector[Collector]
+    BMC[Redfish HTTPS 시험 BMC] --> Collector
+    SNMP[SNMPv3 시험 MIB] --> Collector
+    Agent[합성 Host Agent] -- HTTPS push --> Collector
+    Collector --> SQLite[(SQLite LAB)]
+    SQLite --> API[조회·설정 API]
+    API --> Browser[웹 관제·관리 화면]
+    Browser -- JSON 설정·시험 --> API
+~~~
+
+현재 프로세스에서 API, Collector, 시험 서비스가 실행됩니다. Collector는 유효한 시험 표본을 자산 상태로 반영하고, 같은 장애 상태가 이어지면 이력을 중복 생성하지 않습니다. SQLite가 스냅샷·장애·프로필과 최신 진단을 보존합니다. 수집 스케줄은 기본 5초 재호출 간격과 서버별 주기를 함께 적용합니다. 연결 결과가 저장될 때 현재 프로필의 버전을 재검사합니다.
+
+구현은 Node.js 24, SQLite, 브라우저 JavaScript, CSS 3D·Canvas·SVG를 사용합니다. 런타임 의존성 `net-snmp`와 전이 의존성은 잠금파일에 고정돼 있습니다. 마스터 문서의 ASP.NET Core, PostgreSQL, 분리형 Collector·Agent 및 Rocky Linux 운영 구성은 제품화 때 검토합니다.
+
+| 모듈 | 기능 |
+| --- | --- |
+| [server.mjs](server.mjs), [lab-collection.mjs](lab-collection.mjs) | 웹/API, 수집 주기, 표본 정규화, 상태·장애 반영 |
+| [admin-api.mjs](admin-api.mjs), [public/admin.js](public/admin.js) | JSON 연결 설정, 버전 충돌 검사, 진단 결과, 출처 분석 |
+| [emulator.mjs](emulator.mjs), [metric-fixtures.mjs](metric-fixtures.mjs) | 합성 인벤토리·KPI·주간·가용성 시나리오 |
+| [redfish-lab.mjs](redfish-lab.mjs), [snmp-lab.mjs](snmp-lab.mjs), [host-agent-lab.mjs](host-agent-lab.mjs) | 프로토콜 시험 서비스와 수집 로직 |
+| [public/structure.js](public/structure.js), [public/metrics.js](public/metrics.js) | 토폴로지·랙과 설비·트래픽·가용성·자원 화면 |
+
+첨부 **Smartship_NMS_Development_Prompt_v1.0.md** §3.2·3.3의 수집 후보·지원상태, §5.3의 계산 규칙, §6의 화면, §9의 시험, §12의 통과 조건, 부록 B·C의 KPI 및 공급사 확인사항을 참고했습니다. S1 통합관제와 S2 개통의 세부 요구는 마스터 문서의 인용과 추적목록을 참조했습니다. S3 스크린샷은 정보 구성을 참고했습니다. 실제 실장·장비 수량·측정값은 인수자료가 필요합니다.
+
+- Redfish는 DMTF 표준과 공급사 BMC 지원표를 확인합니다. [DMTF Redfish](https://www.dmtf.org/standards/redfish)
+- SNMPv3는 USM 인증·프라이버시와 벤더 MIB 지원범위를 확인합니다. [RFC 3414](https://www.rfc-editor.org/rfc/rfc3414) · [RFC 7860](https://www.rfc-editor.org/rfc/rfc7860) · [RFC 3826](https://www.rfc-editor.org/rfc/rfc3826)
+- 5G KPI는 관리 측정 정의와 공급사 EMS의 지표·필드·분모를 대조합니다. [3GPP TS 28.552](https://www.3gpp.org/dynareport/28552.htm)
+
+## 검증 범위
+
+설치 후 `npm test`를 실행합니다. 프로토콜 시험은 별도 루프백 리스너를 열고, 통합 시험은 임시 SQLite에 프로필을 저장한 뒤 수동 연결 결과와 자동 수집이 일치하는지 확인합니다. 클라우드 개발 환경에서 자동 시험 4건이 모두 통과했습니다. 해당 실행은 약 21초가 걸렸습니다.
+
+| 검증 항목 | 환경·판정 | 검증 내용 |
+| --- | --- | --- |
+| 시험 관제 화면 | LAB · 브라우저 확인 | 화면 렌더링, 자산 검색, 시험 랙과 토폴로지 장비 상세, 차트 시간 범위 전환 |
+| 프로토콜 통신 | LAB · 자동 시험 | Redfish 인증서 검증·401·404·타임아웃, SNMPv3 authPriv MIB GET과 인증 거부, Host Agent HTTPS 푸시와 표본 확인 |
+| 관리자 통합 경로 | LAB · 자동 시험 | 프로필 저장·재조회, 수동 시험과 자동 수집, 오류 후 복구, 외부 엔드포인트·다른 출처 요청 거부, 버전 충돌, JSON 내보내기 |
+| 현장 실장비 | 미실행 | 장비 모델·펌웨어·관리망·지원 명세·승인된 계정과 시험 장비 필요 |
+| 운영 보안·성능·복구 | 미실행 | K-RMF 증빙·운영 계정과 세션, 실제 24시간 부하·복구·랙 장애와 운영 인수 검증 필요 |
+
+## 운영 반입 전 남은 작업
+
+다음 8개 항목을 운영 반입 판정 기준으로 둡니다. 실제 2랙 무중단 운영과 K-RMF 적합성은 별도의 현장 검증과 승인이 필요합니다.
+
+| 순서 | 운영 조건 | 필요한 작업 및 증빙 |
+| --- | --- | --- |
+| 1 | 확정 인벤토리·수집 계약 | 2랙의 실제 U·전원·망 배선과 승인 BOM, 장비·EMS 모델/펌웨어, 인증·권한, SNMPv3 MIB/OID, Redfish 스키마, REST/OpenAPI·파일 표본, 라이선스를 확보하고 항목별 지원표를 작성합니다. |
+| 2 | 실장비 Collector 적합성 | 승인된 망과 대상·포트 허용 목록, 방화벽·DNS·시각 동기, TLS 신뢰/회전, 운영 비밀 저장소, 최소 권한, 오류·재시도·내구 큐·중복처리와 실제 지표 매핑을 검증합니다. |
+| 3 | 호스트 Agent·품질 Probe 운영 | Rocky Linux 설치·업데이트·철회, 최소 권한·서버별 신원, disk/mount·NIC·프로세스 수집, 단절·스풀·재전송, 승인된 측정 지점·대상·부하·측정 정의를 확인합니다. |
+| 4 | 운영 인증·승인·감사 | 로그인·초기 관리자·RBAC/사이트범위·세션 철회·MFA·잠금, 변경 승인과 감사 보존·무결성, 운영과 LAB 경로·데이터 분리, K-RMF 통제-시험 추적 증빙과 책임자 승인을 적용합니다. |
+| 5 | 관제·개통 전체 인수 | M01–M44, P01–P15를 설계·코드·시험에 연결하고, 인벤토리 편집, 임계치·ACK·보고, 개통 권한·승인·재조정·중복 방지·민감정보 처리를 구현 및 검증합니다. |
+| 6 | 설치·배포·공급망 | Rocky Linux 배포, TLS 진입점, DB 마이그레이션과 백업 권한, 패키지·이미지 재현 빌드, SBOM·라이선스·취약점 검토, 반입·업데이트·롤백 경로를 검증합니다. |
+| 7 | 데이터 보존·백업·이중화 | 이력 보존·파티션·용량, 자동 백업과 복원 실측, RPO/RTO, 랙 간 전원·망·스토리지 장애영역, quorum/witness·fencing·생존 용량과 운영 경보를 설계하고 시험합니다. |
+| 8 | 성능·장시간·현장 승인 | baseline·burst·retention·24시간 soak, API/경보 지연·유실·저장량·Agent 자원량, 실장비 모델별 적합성, 현장 장애 시나리오 및 운용자 인수 결과를 남깁니다. |
+
+공급사에 요청할 때는 확정 장비와 배치에 맞춰 관리 API/MIB 접근 승인·권한, 지표 사전과 오류·알람 원문, 시험 장비와 펌웨어, 이용 조건을 연결합니다. 시험 MIB와 내부 JSON 계약을 공급사 연동 계약으로 교체할 때는 변경 범위와 출처를 함께 기록합니다.
