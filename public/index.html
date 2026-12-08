@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="/admin.css">
 <link rel="stylesheet" href="/provisioning.css">
 <link rel="stylesheet" href="/virtualization.css">
+<link rel="stylesheet" href="/alarms.css">
+<link rel="stylesheet" href="/probe-history.css">
 <script src="/app.js" type="module"></script>
 </head>
 <body>
@@ -20,7 +22,7 @@
     <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
     <span><strong>IN-NetDeck</strong><small>NETWORK MANAGEMENT</small></span>
   </a>
-  <div class="site-select" aria-label="현재 관제 사이트"><span class="site-icon" aria-hidden="true">◇</span><div><strong>시험함-A</strong><small>시험 데이터셋</small></div><i></i></div>
+  <div class="site-select" aria-label="현재 관제 범위"><span class="site-icon" aria-hidden="true">◇</span><div><strong id="mode-site">관제 사이트</strong><small id="mode-site-note"></small></div></div>
   <nav aria-label="관제 메뉴">
     <p>관제</p>
     <a href="#overview" data-view="overview"><span aria-hidden="true">▦</span>통합현황</a>
@@ -45,15 +47,23 @@
     <a href="#operations" data-view="operations"><span aria-hidden="true">◇</span>운용 점검</a>
     <a href="#admin" data-view="admin"><span aria-hidden="true">⚙</span>관리자 설정</a>
   </nav>
-  <div class="sidebar-foot"><span aria-hidden="true">◉</span><div>클라우드 개발 환경<small>LAB · 에뮬레이터</small></div></div>
 </aside>
 <div class="workspace">
   <header class="topbar">
     <div class="breadcrumbs"><span>운영 관제</span><b aria-hidden="true">/</b><strong id="breadcrumb">통합현황</strong></div>
-    <div class="connection"><span class="lab-tag">LAB</span><span id="health">수집 확인 중</span><time id="updated"></time><a id="capture-toggle" class="capture-toggle" href="?capture=1">화면 캡처</a></div>
+    <div class="connection">
+      <span id="health">수집 확인 중</span><time id="updated"></time><a id="capture-toggle" class="capture-toggle" href="?capture=1">화면 캡처</a>
+      <div class="data-mode-controls">
+        <span id="data-mode-badge" class="data-mode-badge" aria-live="polite"></span>
+        <div class="data-mode-switch" role="group" aria-label="데이터 모드">
+          <button type="button" data-mode="REAL" aria-pressed="false" title="실연동 데이터">REAL</button>
+          <button type="button" data-mode="SIMUL" aria-pressed="false" title="시뮬레이션 데이터">SIMUL</button>
+        </div>
+      </div>
+    </div>
   </header>
   <aside class="capture-note" hidden><strong>화면 설명</strong><span id="capture-description"></span></aside>
-  <main id="content" tabindex="-1" aria-busy="true"><p class="muted">시험 데이터를 불러오는 중입니다.</p></main>
+  <main id="content" tabindex="-1" aria-busy="true"><p class="muted">데이터를 불러오는 중입니다.</p></main>
 </div>
 </body>
 </html>

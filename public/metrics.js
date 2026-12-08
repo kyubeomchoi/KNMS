@@ -2,12 +2,12 @@ const format = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
 const colors = ['#48d6ec', '#8d8cff', '#59e1b5', '#edbc63', '#fc7b9a'];
 const metricState = new WeakMap();
 const viewLabels = {
-  facilities: ['설비 현황', '시험함-A의 물리·네트워크·전원·IoT 설비와 현재 상태를 확인합니다.', '시험 인벤토리'],
-  traffic: ['트래픽 발생 현황', '서비스·PDCP·무선 구간을 구분해 전송 속도와 일별 누적량을 확인합니다.', '합성 구간 계측'],
-  quality: ['데이터 호 설정 품질', '시도 건수와 성공률을 절차별로 비교합니다. 성공률은 선택한 구간의 전체 시도를 기준으로 계산합니다.', '시험 EMS · 절차 카운터'],
-  processing: ['트래픽 처리 현황', '구간별 처리량과 접속 절차 성공률을 확인합니다.', '시험 EMS · 계층/절차'],
-  availability: ['설비별 가용성', '30일 시험 시나리오로 가용률과 관측률, 평균복구시간을 비교합니다.', '합성 30일 시나리오'],
-  resources: ['서버 자원 사용률', '물리서버 5대의 최신 시험 표본을 지표별로 독립 집계합니다.', '시험 호스트 텔레메트리'],
+  facilities: ['설비 현황', '물리·네트워크·전원·IoT 설비와 현재 상태를 확인합니다.', '장비 인벤토리'],
+  traffic: ['트래픽 발생 현황', '서비스·PDCP·무선 구간을 구분해 전송 속도와 일별 누적량을 확인합니다.', '구간별 계측'],
+  quality: ['데이터 호 설정 품질', '시도 건수와 성공률을 절차별로 비교합니다. 성공률은 선택한 구간의 전체 시도를 기준으로 계산합니다.', 'EMS · 절차 카운터'],
+  processing: ['트래픽 처리 현황', '구간별 처리량과 접속 절차 성공률을 확인합니다.', 'EMS · 계층/절차'],
+  availability: ['설비별 가용성', '30일 관측 구간에서 가용률과 관측률, 평균복구시간을 비교합니다.', '30일 관측 구간'],
+  resources: ['서버 자원 사용률', '물리서버 5대의 최신 표본을 지표별로 독립 집계합니다.', '호스트 텔레메트리'],
 };
 const n = value => Number.isFinite(value) ? format.format(value) : '—';
 const pct = value => Number.isFinite(value) ? n(value) + '%' : '—';
@@ -32,7 +32,7 @@ function pending(names, note) {
 }
 
 function chart(data, unit, range = 24, minimum = 0, maximum) {
-  if (!data?.[0]?.values.length) return '<p class="m-empty">수집된 시험 표본이 없습니다.</p>';
+  if (!data?.[0]?.values.length) return '<p class="m-empty">수집된 표본이 없습니다.</p>';
   const sets = data.map((set, index) => ({ ...set, values: set.values.slice(-range), color: colors[index] }));
   const rows = sets[0].values.length;
   const start = data[0].values.length - rows;
@@ -60,7 +60,7 @@ function chart(data, unit, range = 24, minimum = 0, maximum) {
         ? `<circle cx="${x(i)}" cy="${y(value)}" r="5" fill="transparent"><title>${set.name} · ${hour(i)} · ${n(value)} ${unit}</title></circle>`
         : '').join('');
   }).join('');
-  return `<div class="m-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${unit} 합성 시간별 그래프">
+  return `<div class="m-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${unit} 시간별 그래프">
     ${ticks.map(value => `<line x1="${left}" y1="${y(value)}" x2="${right}" y2="${y(value)}"/><text x="${left - 8}" y="${y(value) + 3}" text-anchor="end">${n(value)}</text>`).join('')}
     ${series}
     ${labels.map(i => `<text x="${x(i)}" y="138" text-anchor="${i === 0 ? 'start' : i === rows - 1 ? 'end' : 'middle'}">${hour(i)}</text>`).join('')}
@@ -80,7 +80,7 @@ function selectedRatio(samples, range) {
 }
 
 function procedureCharts(label, samples, range, counts, scope) {
-  if (!samples?.length) return panel(label, scope, '<p class="m-empty">수집된 시험 표본이 없습니다.</p>');
+  if (!samples?.length) return panel(label, scope, '<p class="m-empty">수집된 표본이 없습니다.</p>');
   const ratio = selectedRatio(samples, range);
   const rates = samples.map(point => selectedRatio([point], 1));
   const minRate = Math.min(90, ...rates.filter(Number.isFinite).map(value => Math.floor(value / 5) * 5));
@@ -94,7 +94,7 @@ function procedureCharts(label, samples, range, counts, scope) {
 }
 
 function duplex(label, values, unit, range) {
-  return panel(label, '합성 구간 표본 · ' + unit, chart(values?.map((series, index) => ({
+  return panel(label, '구간별 표본 · ' + unit, chart(values?.map((series, index) => ({
     name: ['다운링크', '업링크'][index], values: series,
   })), unit, range));
 }
@@ -103,19 +103,19 @@ function facilities(snapshot, alarms) {
   const states = [['normal', '정상'], ['warning', '주의'], ['critical', '장애'], ['unknown', '미수집']];
   const groups = Object.groupBy(snapshot.assets, asset => asset.type);
   const counts = group => states.map(([state]) => group.filter(asset => asset.state === state).length);
-  const table = `<div class="m-scroll"><table class="m-table"><thead><tr><th>설비 유형</th><th>시험 수량</th>${states.map(([key, label]) => `<th class="m-${key}">${label}</th>`).join('')}</tr></thead>
+  const table = `<div class="m-scroll"><table class="m-table"><thead><tr><th>설비 유형</th><th>보유 수량</th>${states.map(([key, label]) => `<th class="m-${key}">${label}</th>`).join('')}</tr></thead>
     <tbody>${Object.entries(groups).map(([name, items]) => `<tr><th scope="row">${escape(name)}</th><td><b>${n(items.length)}</b></td>${counts(items).map(value => `<td>${n(value)}</td>`).join('')}</tr>`).join('')}</tbody>
     <tfoot><tr><th scope="row">합계</th><td><b>${n(snapshot.assets.length)}</b></td>${counts(snapshot.assets).map(value => `<td>${n(value)}</td>`).join('')}</tr></tfoot></table></div>`;
   const byAsset = new Map(snapshot.assets.map(asset => [asset.id, asset.type]));
   const current = Object.groupBy(alarms.filter(alarm => !alarm.cleared), alarm => byAsset.get(alarm.asset) || '기타');
-  return `<section class="m-kpis">${statusLine('관제 설비', n(snapshot.assets.length) + '대', '시험 인벤토리 합계')}
+  return `<section class="m-kpis">${statusLine('관제 설비', n(snapshot.assets.length) + '대', '장비 인벤토리 합계')}
     ${statusLine('등록 유형', n(Object.keys(groups).length) + '종', '서버 · 네트워크 · IoT 등', 1)}
     ${statusLine('물리서버', n(snapshot.assets.filter(asset => asset.rack).length) + '대', '2개 랙 실장', 2)}
     ${statusLine('미수집', n(counts(snapshot.assets).at(-1)) + '대', '최근 표본에 상태 없음', 3)}</section>
     <section class="m-split">
-      ${panel('설비 유형별 상태', '최근 에뮬레이터 스냅샷 · 대', table)}
+      ${panel('설비 유형별 상태', '최근 수집 표본 · 대', table)}
       <div class="m-stack">
-        ${panel('활성 장애 분포', '현재 장애·주의 이력 · 시험 수집기', Object.keys(current).length ? `<div class="m-bars">${Object.entries(current).map(([name, items]) => (
+        ${panel('활성 장애 분포', '현재 장애·주의 이력 · 수집기', Object.keys(current).length ? `<div class="m-bars">${Object.entries(current).map(([name, items]) => (
           `<div><span>${escape(name)}</span><progress max="${Math.max(1, ...Object.values(current).map(group => group.length))}" value="${items.length}" aria-label="${escape(name)} 활성 장애"></progress><strong>${items.length}건</strong></div>`
         )).join('')}</div>` : '<p class="m-empty">활성 장애 없음</p>')}
         ${pending(['5G Core / NF', 'EMS', 'DU / RU'], 'BOM, 모델, 조회 규격 확인 후 인벤토리에 반영합니다.')}
@@ -126,14 +126,14 @@ function facilities(snapshot, alarms) {
 function traffic(metrics, range) {
   const labels = ['월', '화', '수', '목', '금', '토', '일'];
   const volumes = metrics.volume ?? [];
-  const weekly = volumes.length === 2 ? panel('요일별 전송 누적량', '합성 일별 총량 · GB', `<div class="m-week">
+  const weekly = volumes.length === 2 ? panel('요일별 전송 누적량', '일별 총량 · GB', `<div class="m-week">
     <div class="m-week-head"><span>기준 주</span><span>요일</span><span>비교 주</span></div>
     ${labels.map((label, day) => `<div class="m-week-row">
       ${bar(volumes[0][day], '#48d6ec', 800)}<b>${label}</b>${bar(volumes[1][day], '#8d8cff', 800)}
-    </div>`).join('')}</div>`) : panel('요일별 전송 누적량', 'GB', '<p class="m-empty">수집된 시험 표본이 없습니다.</p>');
+    </div>`).join('')}</div>`) : panel('요일별 전송 누적량', 'GB', '<p class="m-empty">수집된 표본이 없습니다.</p>');
   return `<section class="m-kpis">${statusLine('기준 주', volumes[0] ? n(volumes[0].reduce((a, b) => a + b)) + ' GB' : '—', '요일별 총량 합계')}
-    ${statusLine('비교 주', volumes[1] ? n(volumes[1].reduce((a, b) => a + b)) + ' GB' : '—', '비교용 합성 주간', 1)}
-    ${statusLine('차트 구간', range + '시간', '시간별 시험 표본', 2)}</section>
+    ${statusLine('비교 주', volumes[1] ? n(volumes[1].reduce((a, b) => a + b)) + ' GB' : '—', '이전 주간', 1)}
+    ${statusLine('차트 구간', range + '시간', '시간별 표본', 2)}</section>
     <section class="m-grid">${weekly}
       ${duplex('기지국 서비스 트래픽', metrics.traffic?.service, 'Mbps', range)}
       ${duplex('기지국 PDCP 트래픽', metrics.traffic?.pdcp, 'Mbps', range)}
@@ -154,11 +154,11 @@ function processing(metrics, range) {
   const data = metrics.processing ?? {};
   return `<section class="m-grid">
     ${duplex('GTP 트래픽', data.gtp, 'MB', range)}
-    ${procedureCharts('등록', data.registration, range, false, '시험 5G Core')}
+    ${procedureCharts('등록', data.registration, range, false, '5G Core')}
     ${duplex('PDCP 트래픽', data.pdcp, 'MB', range)}
-    ${procedureCharts('단말 인증', data.authentication, range, false, '시험 5G Core')}
+    ${procedureCharts('단말 인증', data.authentication, range, false, '5G Core')}
     ${duplex('Ethernet 트래픽', data.ethernet, 'MB', range)}
-    ${procedureCharts('QoS Flow 설정', data.qos, range, false, '시험 5G Core')}
+    ${procedureCharts('QoS Flow 설정', data.qos, range, false, '5G Core')}
   </section>` + pending(['Paging 성공률', 'Bearer 설정 성공률', 'Mir MAC'], '제조사 정의·계층·분모와 카운터를 확인한 뒤 표시합니다. 서로 다른 계층의 전송량은 합산하지 않습니다.');
 }
 
@@ -181,7 +181,7 @@ function availability(metrics) {
       mttr: row.repairs ? row.repairHours / row.repairs : null,
     };
   });
-  const cards = values.map(row => `<article class="m-panel m-availability"><div class="m-panel-head"><div><h2>${escape(row.group)}</h2><p>720시간 시험 시나리오</p></div></div>
+  const cards = values.map(row => `<article class="m-panel m-availability"><div class="m-panel-head"><div><h2>${escape(row.group)}</h2><p>720시간 관측 구간</p></div></div>
     <div class="m-availability-body">
       <div class="m-ring" style="--m-score:${row.available ?? 0}%"><div><strong>${pct(row.available)}</strong><small>관측 구간 가용률</small></div></div>
       <div class="m-readings">
@@ -191,8 +191,8 @@ function availability(metrics) {
         <div><span>복구 표본 / 미복구</span><strong>${n(row.repairs)} / ${n(row.ongoing)}</strong></div>
       </div>
     </div></article>`).join('');
-  return `<section class="m-grid">${cards || '<p class="m-empty">수집된 시험 표본이 없습니다.</p>'}</section>` +
-    panel('가용성 산정 근거', '합성 30일 관측 구간 · 시간', `<div class="m-scroll"><table class="m-table">
+  return `<section class="m-grid">${cards || '<p class="m-empty">수집된 표본이 없습니다.</p>'}</section>` +
+    panel('가용성 산정 근거', '30일 관측 구간 · 시간', `<div class="m-scroll"><table class="m-table">
       <thead><tr><th>설비군</th><th>정상</th><th>장애</th><th>미확인</th><th>정비 제외</th><th>고장</th></tr></thead><tbody>
       ${values.map(row => `<tr><th scope="row">${escape(row.group)}</th><td>${row.up}</td><td>${row.down}</td><td>${row.unknown}</td><td>${row.excluded}</td><td>${row.failures}</td></tr>`).join('')}
       </tbody></table></div><p class="m-note">가용률 = 정상 / (정상 + 장애). 관측률 = (정상 + 장애) / (전체 − 정비). MTTF는 실패수명 정의와 표본 확인 후 산정합니다.</p>`);
@@ -233,14 +233,15 @@ const layouts = {
   resources: snapshot => resources(snapshot),
 };
 
-export function mountMetrics(container, snapshot, alarms, view) {
+export function mountMetrics(container, snapshot, alarms, view, showServiceHistory) {
   const [title, description, origin] = viewLabels[view];
   const current = metricState.get(container) ?? {};
   const range = current[view] ?? 24;
   const showRanges = ['traffic', 'quality', 'processing'].includes(view);
   container.innerHTML = `<div class="m-view">
     <div class="m-heading"><div><h1>${title}</h1><p>${description}</p></div><span class="m-origin"><i></i>${origin}</span></div>
-    <div class="m-toolbar"><a class="m-link" href="#admin">수집원·연동 기준 보기 <span aria-hidden="true">↗</span></a>
+    <div class="m-toolbar"><div class="m-toolbar-links"><a class="m-link" href="#admin">수집원·연동 기준 보기 <span aria-hidden="true">↗</span></a>
+      ${showServiceHistory ? '<button type="button" class="link" data-service-history>서비스 응답 이력 ↓</button>' : ''}</div>
       ${showRanges ? `<div class="m-range" role="group" aria-label="시간 범위">${[6, 12, 24].map(hours => `<button type="button" aria-pressed="${hours === range}" data-m-range="${hours}">${hours}시간</button>`).join('')}</div>` : ''}
     </div>
     ${layouts[view](snapshot, alarms ?? [], range)}
@@ -249,9 +250,10 @@ export function mountMetrics(container, snapshot, alarms, view) {
     button.addEventListener('click', () => {
       current[view] = Number(button.dataset.mRange);
       metricState.set(container, current);
-      mountMetrics(container, snapshot, alarms, view);
+      mountMetrics(container, snapshot, alarms, view, showServiceHistory);
       container.querySelector('[data-m-range][aria-pressed="true"]')?.focus();
     });
   }
-  return (nextSnapshot, nextAlarms) => mountMetrics(container, nextSnapshot, nextAlarms, view);
+  container.querySelector('[data-service-history]')?.addEventListener('click', showServiceHistory);
+  return (nextSnapshot, nextAlarms) => mountMetrics(container, nextSnapshot, nextAlarms, view, showServiceHistory);
 }

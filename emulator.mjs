@@ -14,6 +14,16 @@ const assets = groups.flatMap(([prefix, type, count]) => Array.from({ length: co
 
 export function createEmulator() {
   let scenario = 'demo';
+  let revision = 0;
+  function setScenario(mode) {
+    if (!['demo', 'normal'].includes(mode)) return false;
+    if (scenario !== mode) {
+      scenario = mode;
+      revision += 1;
+    }
+    return true;
+  }
+  const scenarioStatus = () => ({ scenario: scenario === 'demo' ? 'incident' : 'normal', revision });
   function getAssets(now = Date.now()) {
     const tick = Math.floor(now / 15000);
     return assets.map((asset, i) => ({
@@ -30,8 +40,7 @@ export function createEmulator() {
   }
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    if (req.method === 'PUT' && url.pathname === '/scenario' && ['demo', 'normal'].includes(url.searchParams.get('mode'))) {
-      scenario = url.searchParams.get('mode');
+    if (req.method === 'PUT' && url.pathname === '/scenario' && setScenario(url.searchParams.get('mode'))) {
       res.writeHead(204).end();
       return;
     }
@@ -50,5 +59,5 @@ export function createEmulator() {
       source: 'emulator', observedAt: new Date(now).toISOString(), assets: samples, traffic, metrics: metricFixtures,
     }));
   });
-  return Object.assign(server, { getAssets });
+  return Object.assign(server, { getAssets, setScenario, scenarioStatus });
 }

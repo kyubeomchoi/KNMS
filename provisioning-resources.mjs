@@ -5,6 +5,7 @@ const root = '/api/provisioning';
 const kinds = new Set(['device', 'sim', 'number', 'ip']);
 const modelKinds = new Set(['device', 'sim']);
 const defaults = { device: 'LAB-MODEL-DEV', sim: 'LAB-MODEL-SIM' };
+const defaultLabels = { terminal: '산업용 단말 A', sim: 'USIM 프로파일 A', vendor: '기본 공급사', number: '가입자 번호 대역', ip: '가입자 IPv4 대역' };
 const modelTypes = { device: ['terminal', 'modem'], sim: ['usim', 'esim'] };
 const sitePattern = /^LAB-[A-Z0-9]{1,12}$/;
 const dnnPattern = /^lab\.[a-z0-9]{1,16}(?:\.[a-z0-9]{1,16})?$/;
@@ -239,9 +240,17 @@ export function createProvisioningResources(db) {
   }
 
   transact(() => {
-    if (modelById.get(defaults.device)) return;
-    insertModel.run(defaults.device, 'device', '시험 단말 A', 'LAB 제작사', 'terminal', 1);
-    insertModel.run(defaults.sim, 'sim', '시험 USIM A', 'LAB 제작사', 'usim', 1);
+    if (modelById.get(defaults.device)) {
+      const renameModel = db.prepare(`UPDATE OR IGNORE provisioning_models SET label=?, vendor=? WHERE id=? AND label=? AND vendor='LAB 제작사'`);
+      renameModel.run(defaultLabels.terminal, defaultLabels.vendor, defaults.device, '시험 단말 A');
+      renameModel.run(defaultLabels.sim, defaultLabels.vendor, defaults.sim, '시험 USIM A');
+      const renamePool = db.prepare('UPDATE provisioning_pools SET label=? WHERE id=? AND label=?');
+      renamePool.run(defaultLabels.number, 'LAB-POOL-NUM', '시험 번호 대역');
+      renamePool.run(defaultLabels.ip, 'LAB-POOL-IP', '시험 IPv4 대역');
+      return;
+    }
+    insertModel.run(defaults.device, 'device', defaultLabels.terminal, defaultLabels.vendor, 'terminal', 1);
+    insertModel.run(defaults.sim, 'sim', defaultLabels.sim, defaultLabels.vendor, 'usim', 1);
     for (let index = 1; index <= 4; index++) {
       const key = String(index).padStart(2, '0');
       enqueueAsset({
@@ -252,8 +261,8 @@ export function createProvisioningResources(db) {
         kind: 'sim', value: 'LAB-ICCID-' + key, status: 'available', site: 'LAB-A', modelId: defaults.sim,
       }, 'LAB-SIM-' + key);
     }
-    makePool('LAB-POOL-NUM', 'number', '시험 번호 대역', 'LAB-A', 'lab.default', validateNumberPool('LAB-MDN-0001', 8), 'LAB-NUM-');
-    makePool('LAB-POOL-IP', 'ip', '시험 IPv4 대역', 'LAB-A', 'lab.default', validateIpPool('192.0.2.0/29'), 'LAB-IP-');
+    makePool('LAB-POOL-NUM', 'number', defaultLabels.number, 'LAB-A', 'lab.default', validateNumberPool('LAB-MDN-0001', 8), 'LAB-NUM-');
+    makePool('LAB-POOL-IP', 'ip', defaultLabels.ip, 'LAB-A', 'lab.default', validateIpPool('192.0.2.0/29'), 'LAB-IP-');
   });
 
   function readModel(id, kind) {

@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 import { isSameOrigin, readJson, RequestError, sendJson } from './provisioning-http.mjs';
 
 const protocolTemplates = [
-  ['emulator-http', '시험 에뮬레이터 (HTTP / JSON)', 'Collector → 시험 데이터', '불필요', 3001, '/snapshot', '시험 수집 구현', '클라우드 내부의 고정 HTTP 시험 엔드포인트'],
+  ['emulator-http', 'HTTP / JSON', 'Collector → HTTP 상태', '불필요', 3001, '/snapshot', '시험 수집 구현', '내부 상태 엔드포인트'],
   ['rest-https', 'REST / HTTPS', 'Collector → 장비 또는 EMS', '대상 API 제공 시 불필요', 443, '', '설정만 저장', 'OpenAPI 또는 버전별 API 명세, 읽기 계정, CA, 오류 및 페이지 처리 규칙'],
   ['redfish', 'Redfish / HTTPS', 'Collector → 서버 BMC', '운영체제 에이전트 불필요', 443, '/redfish/v1/', '설정만 저장', 'BMC 주소, 지원 스키마/버전, 읽기 전용 계정 및 인증서. 온도, 팬, 전원, 하드웨어 상태'],
   ['agent-https', 'Host Agent / HTTPS', '호스트 Agent → 수신기', '서버 OS에 설치 필요', 443, '/v1/telemetry', '설정만 저장', '승인된 호스트, 지원 OS·권한, 개별 등록/폐기, mTLS, 데이터 형식 및 전송 재시도'],
@@ -21,7 +21,7 @@ const catalog = labProtocols => protocolTemplates.map(([id, label, direction, ag
   defaultHost: labProtocols[id] ? '127.0.0.1' : '',
   defaultCredentialRef: labProtocols[id]?.credentialRef ?? '',
   labActive: Boolean(labProtocols[id]),
-  implementation: labProtocols[id] ? '시험 수집 구현' : implementation,
+  implementation: labProtocols[id] ? '수집 지원' : implementation,
   requirements,
   hostRequired: true,
   pathRequired: !['snmp-v3', 'syslog-tls'].includes(id),
@@ -60,7 +60,7 @@ function profileFrom(value, protocols, emulatorPort) {
     throw new RequestError(400, '활성 상태와 프로필 버전을 확인하세요.');
   }
   if (protocol === 'emulator-http' && (host !== '127.0.0.1' || port !== emulatorPort || path !== '/snapshot' || credentialRef)) {
-    throw new RequestError(400, '시험 에뮬레이터에는 기본 호스트, 포트와 경로를 사용하세요. 자격증명은 필요하지 않습니다.');
+    throw new RequestError(400, 'HTTP 수집에는 등록된 호스트, 포트와 경로를 사용하세요. 자격증명은 필요하지 않습니다.');
   }
   return { protocol, host, port, path, intervalSeconds, timeoutMs, credentialRef, enabled, revision };
 }

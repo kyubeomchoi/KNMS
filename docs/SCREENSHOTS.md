@@ -1,10 +1,19 @@
 # IN-NetDeck 화면 갤러리
 
-LAB 메뉴 18개와 세부 상태를 합쳐 PNG 30장을 수록했습니다. 캡처의 장비, 지표, 가입자와 Proxmox 인벤토리는 시험 데이터입니다. 이미지를 선택하면 해당 원본 PNG가 열립니다.
+18개 메뉴의 기존 PNG 30장과 이번 버전의 모드·장애·품질 화면 PNG 4장을 수록했습니다. SIMUL 캡처는 시뮬레이션 데이터이며 REAL 캡처는 원천을 등록하기 전의 상태입니다. 이미지를 선택하면 해당 원본 PNG가 열립니다.
 
 [README 및 화면 설명](../README.md#화면) · [개발 진척표](PROGRESS.md) · [LAB 운영서](LAB-OPERATIONS.md)
 
 웹에서 같은 화면을 열려면 페이지 상단 **화면 캡처**를 누르거나 `/?capture=1#racks`처럼 해당 메뉴 해시를 지정합니다. 캡처 모드에서는 조회 상태와 화면 설명이 표시됩니다. 클라우드 미리보기의 일괄 다운로드 경로는 `/downloads/in-netdeck-screenshots.zip`입니다.
+
+## 최신 REAL · SIMUL 화면
+
+| 메뉴 | 캡처에서 확인할 내용 |
+| --- | --- |
+| [SIMUL 통합현황](screenshots/current/01-simul-overview.png) | 우측 상단에 활성 SIMUL 모드와 339개 자산, 두 랙, 트래픽과 장애를 표시합니다. |
+| [SIMUL 장애 발생](screenshots/current/02-simul-alarms-acknowledgment.png) | 관측과 인지 상태를 별도로 필터링하고 장애 시각·운용자·메모를 확인합니다. |
+| [REAL 통합현황 · 원천 미설정](screenshots/current/03-real-unconfigured-overview.png) | 수신기가 등록되기 전의 상태와 접근할 수 있는 메뉴를 표시합니다. |
+| [SIMUL HTTPS 서비스 응답 이력](screenshots/current/04-simul-probe-history.png) | 호 설정 품질에서 Probe의 관측 시각, HTTP 상태와 응답 시간을 조회합니다. |
 
 ## 관제·구성
 

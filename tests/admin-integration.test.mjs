@@ -41,7 +41,12 @@ async function availableSnmpPort() {
 function startService(environment) {
   const child = spawn(process.execPath, ['server.mjs'], {
     cwd: appDirectory,
-    env: { ...process.env, ...environment },
+    env: {
+      ...process.env,
+      SIM_HTTPS_PORT: '0', SIM_SYSLOG_PORT: '0', SIM_SFTP_PORT: '0',
+      NMS_PROXMOX_CONFIG: undefined, NMS_HOST_AGENT_RECEIVER_CONFIG: undefined,
+      ...environment,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -371,4 +376,108 @@ test('optional app access protects the real dashboard and enforces viewer or ope
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
   await json('/api/dashboard', { headers: viewer, status: 401 });
   await json('/api/dashboard', { headers: operator });
+});
+
+test('SIMUL executes all configured channels while REAL keeps its own sources and writes gated', { timeout: 40000 }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'netdeck-modes-'));
+  let service;
+  t.after(async () => {
+    await service?.stop();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const [port, snmp] = await Promise.all([availableWebPort(), availableSnmpPort()]);
+  service = startService({
+    NMS_DATA_DIR: directory, NMS_ACCESS_CONFIG: undefined, NMS_BIND_HOST: host,
+    PORT: String(port), EMULATOR_PORT: '0', REDFISH_PORT: '0', SNMP_PORT: String(snmp), HOST_AGENT_PORT: '0',
+  });
+  await service.ready();
+  const { json, response } = makeClient(port);
+  assert.deepEqual(await json('/api/mode?mode=SIMUL'), { mode: 'SIMUL', sources: { emulator: true } });
+  assert.deepEqual(await json('/api/mode?mode=REAL'), { mode: 'REAL', sources: { proxmox: false, linuxAgent: false } });
+  await json('/api/dashboard?mode=BOTH', { status: 400 });
+  await json('/api/dashboard?mode=REAL&mode=SIMUL', { status: 400 });
+  await json('/api/dashboard?mode=REAL', { status: 409 });
+  await json('/api/probe-history?mode=REAL', { status: 409 });
+  await json('/api/provisioning/resources?mode=REAL', { status: 409 });
+  await json(profilesPath + '?mode=REAL', { status: 409 });
+  await json('/api/sim/scenario?mode=REAL', { method: 'PUT', body: { scenario: 'normal' }, status: 403 });
+  await json('/api/real/hosts?mode=SIMUL', { status: 404 });
+  const realHosts = await json('/api/real/hosts?mode=REAL');
+  assert.equal(realHosts.source, 'linux-agent');
+  assert.equal(realHosts.configured, false);
+  assert.deepEqual(realHosts.hosts, []);
+  const realVirtualization = await json('/api/virtualization?mode=REAL');
+  assert.equal(realVirtualization.source, 'proxmox');
+  assert.equal(realVirtualization.status, 'unconfigured');
+  assert.deepEqual(realVirtualization.nodes, []);
+  assert.deepEqual(realVirtualization.guests, []);
+  assert.equal((await json('/api/virtualization?mode=SIMUL')).source, 'lab');
+
+  const oldDashboard = await response('/api/dashboard?mode=SIMUL');
+  assert.equal(oldDashboard.data.mode, 'SIMUL');
+  const active = oldDashboard.data.alarms.find(alarm => !alarm.cleared);
+  assert.ok(active);
+  const ackPath = `/api/alarms/${active.id}/ack`;
+  await json(ackPath + '?mode=REAL', { method: 'POST', body: { note: '운용 확인' }, status: 403 });
+  await json(ackPath, { method: 'POST', body: { note: 'a\nb' }, status: 400 });
+  const firstAck = await json(ackPath + '?mode=SIMUL', { method: 'POST', body: { note: '운용 확인' } });
+  assert.equal(firstAck.alarm.acknowledgmentNote, '운용 확인');
+  assert.equal(firstAck.alarm.cleared, null);
+  assert.ok(Number.isFinite(Date.parse(firstAck.alarm.acknowledgedAt)));
+  assert.deepEqual(await json(ackPath, { method: 'POST', body: { note: '운용 확인' } }), firstAck);
+  await json(ackPath, { method: 'POST', body: { note: '다른 메모' }, status: 409 });
+  const newDashboard = await response('/api/dashboard?mode=SIMUL');
+  assert.notEqual(newDashboard.headers.get('etag'), oldDashboard.headers.get('etag'));
+
+  const channels = ['rest-https', 'virtualization-api', 'probe-https', 'syslog-tls', 'sftp'];
+  const { protocols, profiles } = await json(profilesPath + '?mode=SIMUL');
+  assert.equal(protocols.filter(item => item.labActive).length, 9);
+  const chosenProfiles = await Promise.all(channels.map(async (id, index) => {
+    const channel = protocols.find(item => item.id === id);
+    const saved = await json(`${profilesPath}/${profiles[index].serverId}`, {
+      method: 'PUT',
+      body: {
+        revision: profiles[index].revision, protocol: id,
+        host: channel.defaultHost, port: channel.defaultPort, path: channel.defaultPath,
+        credentialRef: channel.defaultCredentialRef, intervalSeconds: 5, timeoutMs: 3000, enabled: true,
+      },
+    });
+    const checked = await json(`${profilesPath}/${saved.profile.serverId}/test?mode=SIMUL`, {
+      method: 'POST', body: { revision: saved.profile.revision },
+    });
+    expectResult(checked.test, 'success', 'ok');
+    return saved.profile;
+  }));
+  const previousScenario = await json('/api/sim/scenario?mode=SIMUL');
+  assert.equal(previousScenario.scenario, 'incident');
+  const changed = await json('/api/sim/scenario?mode=SIMUL', { method: 'PUT', body: { scenario: 'normal' } });
+  assert.equal(changed.scenario, 'normal');
+  assert.equal(changed.revision, previousScenario.revision + 1);
+
+  const deadline = Date.now() + 10000;
+  let snapshot;
+  let alarms;
+  do {
+    ({ snapshot, alarms } = await json('/api/dashboard?mode=SIMUL'));
+    if (chosenProfiles.every(p => snapshot.assets.find(item => item.id === p.serverId)?.managementSource === p.protocol) &&
+        alarms.find(alarm => alarm.id === active.id)?.cleared) break;
+    await delay(150);
+  } while (Date.now() < deadline);
+  for (const profile of chosenProfiles) {
+    assert.equal(snapshot.assets.find(item => item.id === profile.serverId)?.managementSource, profile.protocol);
+  }
+  const recovered = alarms.find(item => item.id === active.id);
+  assert.ok(recovered.cleared);
+  assert.equal(recovered.acknowledgedAt, firstAck.alarm.acknowledgedAt);
+  assert.equal(snapshot.assets.find(item => item.id === 'SRV-03').quality.available, true);
+  const probeHistory = await json('/api/probe-history?mode=SIMUL&serverId=SRV-03&limit=1');
+  assert.equal(probeHistory.observations.length, 1);
+  assert.equal(probeHistory.observations[0].serverId, 'SRV-03');
+  assert.equal(probeHistory.observations[0].httpStatus, 204);
+  assert.ok(probeHistory.summary.availableCount >= 1);
+  const exportHistory = await response('/api/probe-history/export?mode=SIMUL&serverId=SRV-03');
+  assert.match(exportHistory.headers.get('content-disposition'), /netdeck-simul-https-probe\.json/);
+  assert.doesNotMatch(JSON.stringify(exportHistory.data), /credentialRef|127\.0\.0\.1|\/sim\/v1/);
+  assert.ok(snapshot.assets.find(item => item.id === 'SRV-02').virtualization.guestCount >= 0);
+  assert.equal((await json('/api/provisioning/resources?mode=SIMUL')).assets.length, 22);
 });

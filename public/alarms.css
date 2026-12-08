@@ -1,0 +1,229 @@
+.alarms-view .alarm-list,
+.alarms-view .alarm-types {
+  min-width: 0;
+}
+
+.alarms-view .alarm-types {
+  margin-top: 14px;
+}
+
+.alarms-view .alarm-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.alarms-view [hidden] {
+  display: none;
+}
+
+.alarm-panel-head {
+  align-items: flex-start;
+}
+
+.alarm-button {
+  padding: 7px 11px;
+  border: 1px solid #365371;
+  border-radius: 6px;
+  background: #16263b;
+  color: #dbeafd;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.alarm-button:not(:disabled):hover {
+  border-color: #4c9f9c;
+  background: #1b3d4b;
+  color: #a5f4e9;
+}
+
+.alarm-button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.alarm-button.primary {
+  justify-self: end;
+  color: #092531;
+  background: #71decf;
+  border-color: #71decf;
+  font-weight: 700;
+}
+
+.alarm-button.primary:not(:disabled):hover {
+  color: #08212a;
+  background: #9ef5e7;
+}
+
+.alarm-detail-button {
+  padding: 4px 8px;
+}
+
+.alarm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 9px;
+  padding: 0 15px 13px;
+}
+
+.alarm-filters label {
+  display: grid;
+  gap: 4px;
+  color: #a9bed4;
+  font-size: 12px;
+}
+
+.alarm-filters select,
+.alarm-ack-form input {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #314863;
+  border-radius: 6px;
+  color: #dcecff;
+  background: #0c1829;
+  font: inherit;
+}
+
+.alarm-filters select {
+  min-width: 116px;
+  font-size: 12px;
+}
+
+.alarm-empty,
+.alarm-announcement:not(:empty) {
+  margin: 0;
+  padding: 13px 15px;
+  border-top: 1px solid var(--border, #263b54);
+}
+
+.alarm-announcement:empty {
+  display: none;
+}
+
+.alarm-announcement,
+.alarm-dialog-message {
+  color: #90ebdc;
+  font-size: 12px;
+}
+
+.alarm-dialog-message.error,
+.alarm-announcement.error {
+  color: #ffaeaf;
+}
+
+.alarm-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 30px);
+  place-self: center;
+  overflow: auto;
+  padding: 18px;
+  color: #eaf2ff;
+  border: 1px solid #385575;
+  border-radius: 12px;
+  background: #101e30;
+  box-shadow: 0 20px 68px #03080ccc;
+}
+
+.alarm-dialog::backdrop {
+  background: #050912ae;
+}
+
+.alarm-dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.alarm-dialog-head p {
+  margin: 5px 0 0;
+  color: #a9bdd1;
+  font-size: 12px;
+}
+
+.alarm-detail-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 15px 0;
+}
+
+.alarm-detail-fields > div {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #29415e;
+  border-radius: 6px;
+  background: #0c192a;
+}
+
+.alarm-detail-fields > div:last-child {
+  grid-column: 1 / -1;
+}
+
+.alarm-detail-fields dt {
+  color: #a9bdd1;
+  font-size: 11px;
+}
+
+.alarm-detail-fields dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.alarm-ack-form {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.alarm-ack-form label {
+  font-size: 13px;
+}
+
+.alarm-ack-form label span {
+  margin-inline-start: 4px;
+  color: #a9bdd1;
+  font-size: 11px;
+}
+
+.alarm-ack-form input {
+  width: 100%;
+}
+
+.alarm-dialog-message {
+  margin: 9px 0 0;
+}
+
+@media (max-width: 900px) {
+  .alarms-view .alarm-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .alarm-panel-head {
+    flex-wrap: wrap;
+  }
+
+  .alarm-filters label {
+    flex: 1 1 105px;
+  }
+
+  .alarm-filters select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .alarm-dialog {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 320px) {
+  .alarms-view .alarm-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

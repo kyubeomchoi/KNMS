@@ -12,9 +12,15 @@ import { startHostAgentLab } from './host-agent-lab.mjs';
 import { createProvisioningResources } from './provisioning-resources.mjs';
 import { startProvisioningCore } from './provisioning-core.mjs';
 import { createProvisioningJobs } from './provisioning-jobs.mjs';
-import { isSameOrigin, RequestError, sendJson } from './provisioning-http.mjs';
+import { isSameOrigin, readJson, RequestError, sendJson } from './provisioning-http.mjs';
 import { startProxmoxMonitoring } from './proxmox.mjs';
 import { createAccessControl } from './access-control.mjs';
+import { createModeRoutes, requestMode } from './mode-http.mjs';
+import { createAlarmAcknowledgments } from './alarm-acknowledgments.mjs';
+import { startSimHttpsAdapters } from './sim-https-adapters.mjs';
+import { startSimMessageAdapters } from './sim-message-adapters.mjs';
+import { startHostAgentReceiver } from './host-agent-receiver.mjs';
+import { createProbeHistory } from './probe-history.mjs';
 
 const bindHost = process.env.NMS_BIND_HOST || '0.0.0.0';
 const access = await createAccessControl({
@@ -44,20 +50,33 @@ database.exec(`
 const resourceManagement = createProvisioningResources(database);
 const provisioningCore = await startProvisioningCore({ database, port: 0 });
 const provisioningJobs = createProvisioningJobs(database, provisioningCore);
-const proxmox = await startProxmoxMonitoring({ configPath: process.env.NMS_PROXMOX_CONFIG });
+const simProxmox = await startProxmoxMonitoring();
+const realProxmox = process.env.NMS_PROXMOX_CONFIG
+  ? await startProxmoxMonitoring({ configPath: process.env.NMS_PROXMOX_CONFIG })
+  : null;
+const hostReceiver = await startHostAgentReceiver({ configPath: process.env.NMS_HOST_AGENT_RECEIVER_CONFIG, database });
+const modeRoutes = createModeRoutes({ simProxmox, realProxmox, hostReceiver });
 const emulator = createEmulator();
 await new Promise(resolve => emulator.listen(Number(process.env.EMULATOR_PORT || 3001), '127.0.0.1', resolve));
 const getAssets = emulator.getAssets;
-const [redfish, snmp, hostAgent] = await Promise.all([
+const [redfish, snmp, hostAgent, simHttps, simMessages] = await Promise.all([
   startRedfishLab({ port: Number(process.env.REDFISH_PORT ?? REDFISH_DEFAULT_PORT), getAssets }),
   startSnmpLab({ port: Number(process.env.SNMP_PORT ?? 3161), getAssets }),
   startHostAgentLab({ port: Number(process.env.HOST_AGENT_PORT ?? 3445), getAssets }),
+  startSimHttpsAdapters({ port: Number(process.env.SIM_HTTPS_PORT ?? 3460), getAssets }),
+  startSimMessageAdapters({
+    syslogPort: Number(process.env.SIM_SYSLOG_PORT ?? 3461),
+    sftpPort: Number(process.env.SIM_SFTP_PORT ?? 3462),
+    getAssets,
+  }),
 ]);
 const labProtocols = {
   'emulator-http': { port: emulator.address().port, path: '/snapshot', credentialRef: '' },
   redfish: { port: redfish.port, path: REDFISH_SYSTEMS_PATH, credentialRef: REDFISH_CREDENTIAL_REF },
   'snmp-v3': { port: snmp.port, path: '', credentialRef: snmp.credentialRef },
   'agent-https': { port: hostAgent.port, path: '/v1/telemetry', credentialRef: 'lab-host-agent-token' },
+  ...simHttps.bindings,
+  ...simMessages.bindings,
 };
 
 async function readHttpSnapshot(signal) {
@@ -84,12 +103,15 @@ const runCollection = createLabCollection({
   redfish,
   'snmp-v3': snmp,
   'agent-https': hostAgent,
+  ...simHttps.adapters,
+  ...simMessages.adapters,
 });
 const connectionAdmin = createConnectionAdmin(database, labProtocols, runCollection);
 const lastServerSamples = new Map();
 
 const readSnapshot = database.prepare('SELECT body FROM snapshot WHERE id = 1');
-const recentAlarms = database.prepare('SELECT * FROM alarms ORDER BY opened DESC, id DESC LIMIT 100');
+const acknowledgment = createAlarmAcknowledgments(database, () => updateDashboard(persistedSnapshot()));
+const probeHistory = createProbeHistory(database);
 const saveSnapshot = database.prepare('INSERT INTO snapshot VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body');
 const readActive = database.prepare('SELECT * FROM alarms WHERE cleared IS NULL');
 const clearAlarm = database.prepare('UPDATE alarms SET cleared = ? WHERE id = ?');
@@ -109,7 +131,7 @@ function persistedSnapshot() {
 
 function noServerSample(asset, source) {
   return {
-    ...asset, state: 'unknown', cpu: null, memory: null, disk: null, hardware: null,
+    ...asset, state: 'unknown', cpu: null, memory: null, disk: null, hardware: null, quality: null, virtualization: null,
     rxMbps: null, txMbps: null, collectedAt: null, managementSource: source,
   };
 }
@@ -130,16 +152,19 @@ let dashboard = null;
 let stopping = false;
 let collectionTimer;
 let collectionRound;
+let collectedScenarioRevision = -1;
 
 function updateDashboard(snapshot) {
   snapshotAt = snapshot?.observedAt ?? null;
-  const body = JSON.stringify({ snapshot, alarms: recentAlarms.all(), collectionError });
+  const body = JSON.stringify({ mode: 'SIMUL', snapshot, alarms: acknowledgment.recent(), collectionError });
   const etag = '"' + createHash('sha256').update(body).digest('hex') + '"';
   dashboard = { body, etag, ready: Boolean(snapshot) };
 }
 
 async function collect() {
   try {
+    const { revision } = emulator.scenarioStatus();
+    if (collectedScenarioRevision !== revision) lastServerSamples.clear();
     const sharedHttp = readHttpSnapshot(AbortSignal.timeout(3000));
     const [http, updates] = await Promise.all([
       sharedHttp.catch(error => {
@@ -148,6 +173,7 @@ async function collect() {
       }),
       Promise.all(connectionAdmin.profilesFor(getAssets()).map(profile => collectProfile(profile, sharedHttp))),
     ]);
+    if (emulator.scenarioStatus().revision !== revision) return;
     collectionError = !http;
     const snapshot = http?.snapshot ?? persistedSnapshot();
     if (!snapshot) {
@@ -173,8 +199,10 @@ async function collect() {
     const active = new Map(readActive.all().map(alarm => [alarm.asset, alarm]));
     database.exec('BEGIN');
     try {
+      probeHistory.prune();
       for (const update of accepted.values()) {
         connectionAdmin.recordResult(update.profile, 'collection', update.result);
+        probeHistory.record(update);
         if (update.result.status === 'success') {
           rememberSuccess.run(update.profile.serverId, update.profile.revision, update.result.at);
         }
@@ -195,6 +223,7 @@ async function collect() {
       database.exec('ROLLBACK');
       throw error;
     }
+    collectedScenarioRevision = revision;
     updateDashboard(snapshot);
   } catch (error) {
     if (!collectionError || !dashboard) {
@@ -218,6 +247,11 @@ const files = {
   '/access.js': ['access.js', 'text/javascript'],
   '/access.css': ['access.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/real-hosts.js': ['real-hosts.js', 'text/javascript'],
+  '/probe-history.js': ['probe-history.js', 'text/javascript'],
+  '/probe-history.css': ['probe-history.css', 'text/css'],
+  '/alarms.js': ['alarms.js', 'text/javascript'],
+  '/alarms.css': ['alarms.css', 'text/css'],
   '/style.css': ['style.css', 'text/css'],
   '/admin.js': ['admin.js', 'text/javascript'],
   '/admin.css': ['admin.css', 'text/css'],
@@ -237,15 +271,36 @@ const staticFiles = new Map(Object.entries(files).map(([route, [name, contentTyp
 const webServer = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+  let operator;
   try {
     if (await access.handle(req, res, path)) return;
-    if (path.startsWith('/api/') || path.startsWith('/downloads/')) access.authorize(req);
+    if (path.startsWith('/api/') || path.startsWith('/downloads/')) operator = access.authorize(req);
+    if (path.startsWith('/api/')) {
+      const mode = requestMode(req.url);
+      if (modeRoutes.handle(req, res, path, mode) || probeHistory.handle(req, res, path, mode)) return;
+      if (path === '/api/sim/scenario') {
+        if (req.method === 'PUT') {
+          if (!isSameOrigin(req)) throw new RequestError(403, '같은 출처의 운용 화면에서 다시 요청하세요.');
+          const body = await readJson(req, 1024);
+          if (!body || Object.keys(body).length !== 1 || !['incident', 'normal'].includes(body.scenario)) {
+            throw new RequestError(400, '정상 운영 또는 장애 상황을 선택하세요.');
+          }
+          emulator.setScenario(body.scenario === 'incident' ? 'demo' : 'normal');
+        } else if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'GET 또는 PUT을 사용하세요.' }, { Allow: 'GET, PUT' });
+          return;
+        }
+        sendJson(res, 200, emulator.scenarioStatus());
+        return;
+      }
+      if (await acknowledgment.handle(req, res, path, operator)) return;
+    }
   } catch (error) {
     req.resume();
     if (error instanceof RequestError) sendJson(res, error.status, { error: error.message });
     else {
-      console.error('Access:', error.code ?? error.name);
-      sendJson(res, 500, { error: '접근 권한을 확인하지 못했습니다.' });
+      console.error('Request routing:', error.code ?? error.name);
+      sendJson(res, 500, { error: '요청을 처리하지 못했습니다.' });
     }
     return;
   }
@@ -267,10 +322,6 @@ const webServer = createServer(async (req, res) => {
         sendJson(res, 500, { error: '개통 요청을 처리하지 못했습니다.' });
       }
     }
-    return;
-  }
-  if (req.method === 'GET' && path === '/api/virtualization') {
-    sendJson(res, 200, proxmox.snapshot());
     return;
   }
   if (req.method === 'GET' && (path === '/api/operations' || path === '/healthz')) {
@@ -361,7 +412,10 @@ function shutdown() {
     try {
       await collectionRound;
       await provisioningJobs.close();
-      await Promise.all([provisioningCore.close(), proxmox.close(), redfish.close(), snmp.close(), hostAgent.close()]);
+      await Promise.all([
+        provisioningCore.close(), simProxmox.close(), realProxmox?.close(), hostReceiver.close(),
+        redfish.close(), snmp.close(), hostAgent.close(), simHttps.close(), simMessages.close(),
+      ]);
       emulator.closeAllConnections();
       emulator.close(() => {
         database.close();

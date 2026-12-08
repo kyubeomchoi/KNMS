@@ -1,3 +1,5 @@
+import { redirectToLogin } from '/access.js';
+
 const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
 const timestamp = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium',
@@ -61,7 +63,8 @@ function guestRow(guest) {
   </tr>`;
 }
 
-export function mountVirtualization(container, { captureMode = false } = {}) {
+export function mountVirtualization(container, { captureMode = false, mode = 'SIMUL' } = {}) {
+  const real = mode === 'REAL';
   const root = document.createElement('section');
   root.className = 'pve-view';
   root.dataset.ready = 'false';
@@ -76,7 +79,7 @@ export function mountVirtualization(container, { captureMode = false } = {}) {
       <div class="pve-hosts" data-pve-hosts></div>
     </section>
     <section class="pve-panel" aria-labelledby="pve-guests-title">
-      <div class="pve-panel-head"><div><h2 id="pve-guests-title">게스트 인벤토리</h2><p>Proxmox API 토큰에 조회 권한이 있는 항목</p></div></div>
+      <div class="pve-panel-head"><div><h2 id="pve-guests-title">게스트 인벤토리</h2><p>${real ? 'Proxmox API 토큰에 조회 권한이 있는 항목' : '호스트별 VM 및 LXC 목록'}</p></div></div>
       <div class="pve-filters">
         <label>호스트<select data-pve-filter="node"><option value="">전체 호스트</option></select></label>
         <label>유형<select data-pve-filter="type"><option value="">전체 유형</option><option value="qemu">VM</option><option value="lxc">LXC</option></select></label>
@@ -146,10 +149,11 @@ export function mountVirtualization(container, { captureMode = false } = {}) {
   function render() {
     const stale = data.stale || data.status === 'error';
     root.dataset.ready = String(data.status !== 'loading');
-    elements.source.textContent = data.source === 'lab' ? 'LAB · Proxmox API 에뮬레이터'
-      : data.source === 'proxmox' ? '실장비 · Proxmox API' : '데이터 대기';
+    elements.source.textContent = data.source ? 'Proxmox API' : '데이터 대기';
     elements.message.classList.toggle('pve-message--stale', Boolean(stale));
-    if (data.status === 'loading') {
+    if (data.status === 'unconfigured') {
+      elements.message.textContent = '등록된 Proxmox 연결이 없습니다.';
+    } else if (data.status === 'loading') {
       elements.message.textContent = '첫 수집 결과를 기다리는 중입니다.';
     } else if (stale) {
       const note = data.collectedAt ? '마지막 성공 결과를 표시합니다 · ' + formatTime(data.collectedAt) : '성공한 수집 결과가 없습니다.';
@@ -212,10 +216,16 @@ export function mountVirtualization(container, { captureMode = false } = {}) {
   async function refresh() {
     if (!root.isConnected) return;
     try {
-      const response = await fetch('/api/virtualization', { signal: AbortSignal.timeout(5000) });
+      const response = await fetch('/api/virtualization?mode=' + mode, { signal: AbortSignal.timeout(5000) });
+      if (response.status === 401) {
+        redirectToLogin();
+        return;
+      }
       if (!response.ok) throw new Error('API 상태 코드');
       const snapshot = await response.json();
-      if (!Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.guests)) throw new Error('API 응답 형식');
+      if (snapshot.source !== (real ? 'proxmox' : 'lab') || !Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.guests)) {
+        throw new Error('API 응답 형식');
+      }
       data = snapshot;
     } catch {
       data = { ...data, status: 'error', error: { message: '가상화 상태를 조회할 수 없습니다.' } };

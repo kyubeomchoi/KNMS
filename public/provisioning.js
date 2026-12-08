@@ -103,7 +103,7 @@ function summary(resources, work, assetMap) {
     return groups;
   }, Object.create(null)));
   return `<div class="prov-metrics">
-    ${stat('개통 회선', active, '개통 상태인 시험 가입', 'success')}
+    ${stat('개통 회선', active, '개통 상태인 가입', 'success')}
     ${stat('진행 요청', pending, '승인·실행·대조 대상', 'active')}
     ${stat('등록 승인 대기', pendingResources, '단말 및 SIM 자원', 'warning')}
     ${stat('번호 여유', kinds[2][4], '즉시 선택 가능', 'accent')}
@@ -118,7 +118,7 @@ function summary(resources, work, assetMap) {
   </div>
   <div class="prov-columns">
     ${panel('최근 개통 작업', '개통·변경·해지 처리 결과', jobTable(work.jobs.slice(0, 5), assetMap, false), link('개통 현황', '#provisioning-status'))}
-    ${panel('제조사별 보유', '시험 모델에 등록된 단말과 SIM', table(['제조사', '단말', 'SIM'], vendorGroups.map(([name, device, sim]) => [escape(name), device, sim])))}
+    ${panel('제조사별 보유', '모델에 등록된 단말과 SIM', table(['제조사', '단말', 'SIM'], vendorGroups.map(([name, device, sim]) => [escape(name), device, sim])))}
   </div>
   <div class="prov-procedure" aria-label="개통 운영 순서">
     ${[['SIM 제작', '#provisioning-resources'], ['자원 등록·승인', '#provisioning-resources'], ['개통 요청', '#provisioning-requests'], ['결과 확인', '#provisioning-status']].map(([label, href]) => `<a href="${href}">${label}<span aria-hidden="true">→</span></a>`).join('')}
@@ -165,7 +165,7 @@ function resourceScreen(resources, state, canEdit) {
   }
   if (resource === 'manufacturing') {
     const list = resources.manufacturing.filter(item => matches(search, filterState, [item.id, item.site, item.note, resources.models.find(model => model.id === item.modelId)?.label], item.status));
-    return tabBar + panel('SIM 제작 요청', '요청을 확정하면 시험 Input 파일을 내려받을 수 있습니다. 제작 완료 시 승인 대기 SIM이 등록됩니다 · 운영자지침서 16–17쪽',
+    return tabBar + panel('SIM 제작 요청', '요청을 확정하면 Input 파일을 내려받을 수 있습니다. 제작 완료 시 승인 대기 SIM이 등록됩니다 · 운영자지침서 16–17쪽',
       toolbar(search, [['draft','초안'], ['submitted','확정'], ['completed','완료'], ['cancelled','취소']], filterState, '요청 ID·사이트·모델 검색') +
       table(['요청', 'SIM 모델', '사이트', '수량', '등록일 (KST)', '상태', '작업'],
         list.map(item => {
@@ -177,7 +177,7 @@ function resourceScreen(resources, state, canEdit) {
             escape(item.site), escape(item.count), escape(showDate(item.createdAt)), badge(status, status === 'submitted' ? '확정' : undefined),
             `<div class="prov-actions">${file}${mutate || (!file ? '—' : '')}</div>`];
         })),
-      link('시험 Input 예시', `${api}/manufacturing/template`) + (canEdit ? button('제작 요청 등록', 'add-manufacturing', '', 'primary') : ''));
+      link('Input CSV 양식', `${api}/manufacturing/template`) + (canEdit ? button('제작 요청 등록', 'add-manufacturing', '', 'primary') : ''));
   }
 
   const isPool = resource === 'number' || resource === 'ip';
@@ -190,7 +190,7 @@ function resourceScreen(resources, state, canEdit) {
     ${resources.assets.filter(asset => asset.poolId === pool).map(asset =>
       `<div class="prov-slot ${stateLabels[lower(asset.occupancy)]?.[1] ?? 'quiet'}" title="${escape(stateLabels[lower(asset.occupancy)]?.[0] ?? '—')}">${escape(asset.value)}</div>`).join('')}</div>
       <div class="prov-legend">${badge('free')} ${badge('reserved')} ${badge('allocated')} ${badge('unavailable')}</div></div>` : '';
-  const columns = isPool ? ['자원', '사이트', 'DNN', '대역', '점유 상태'] : ['시험 식별자', '모델', '시리얼', '사이트', '등록 상태', '등록일 (KST)', ...(canEdit ? ['검토'] : [])];
+  const columns = isPool ? ['자원', '사이트', 'DNN', '대역', '점유 상태'] : ['식별자', '모델', '시리얼', '사이트', '등록 상태', '등록일 (KST)', ...(canEdit ? ['검토'] : [])];
   const rows = assets.map(item => isPool ? [`<code>${escape(item.value)}</code>`, escape(item.site), escape(item.dnn), escape(pools.find(value => value.id === item.poolId)?.label ?? '—'), badge(item.occupancy)] :
     [`<code>${escape(item.value)}</code>`, escape(resources.models.find(model => model.id === item.modelId)?.label ?? '—'),
       escape(item.serial || '—'), escape(item.site), badge(item.status), escape(showDate(item.createdAt)),
@@ -200,11 +200,11 @@ function resourceScreen(resources, state, canEdit) {
   return tabBar + panel(heading[0], `${heading[1]} · 조회 ${assets.length}건`,
     (isPool ? poolTiles(pools, resources.assets, pool) + occupancy : '') +
     toolbar(search, isPool ? ['free','allocated','reserved','unavailable'] : ['pending','available','rejected','retired'], filterState, isPool ? '식별자·사이트 검색' : '식별자·시리얼·모델 검색') +
-    table(columns, rows, '조건에 맞는 시험 자원이 없습니다.'), actions);
+    table(columns, rows, '조건에 맞는 자원이 없습니다.'), actions);
 }
 
 function jobTable(list, assetMap, canEdit) {
-  return table(['요청 ID', '유형', '시험 사용자', '번호', '상태', '수정일 (KST)', '상세 / 처리'], list.map(job => {
+  return table(['요청 ID', '유형', '가입자', '번호', '상태', '수정일 (KST)', '상세 / 처리'], list.map(job => {
     const actions = button('상세', 'job-detail', job.id);
     const decisions = !canEdit ? '' : job.status === 'SUBMITTED' ? button('승인', 'job-approve', job.id) + button('반려', 'job-reject', job.id) :
       job.status === 'APPROVED' ? button('실행', 'job-execute', job.id, 'primary') :
@@ -212,7 +212,7 @@ function jobTable(list, assetMap, canEdit) {
     return [`<code title="${escape(job.id)}">${escape(compactId(job.id))}</code>`, escape(operationLabel(job.operation)), escape(job.subject || '—'),
       escape(identifier(assetMap, job.assetIds?.number ?? job.before?.assetIds?.number)), badge(job.status),
       escape(showDate(job.updatedAt)), `<div class="prov-actions">${actions}${decisions}</div>`];
-  }), '시험 요청이 없습니다.');
+  }), '요청이 없습니다.');
 }
 
 function requestsScreen(work, state, assetMap, canEdit) {
@@ -238,15 +238,15 @@ function statusScreen(work, state, assetMap) {
     escape(item.subject || '—'), ...['device','sim','number','ip'].map(key => escape(identifier(assetMap,item.assetIds?.[key]))),
     escape(item.dnn), badge(item.status), escape(showDate(item.updatedAt))]);
   const done = key => work.stats?.[key] ?? work.jobs.filter(job => job.status === key).length;
-  const totals = `<div class="prov-metrics">${stat('개통 중', work.activeSubscriptions ?? work.subscriptions.filter(item => item.status === 'ACTIVE').length, '유효한 시험 회선', 'success')}
-    ${stat('해지 완료', work.subscriptions.filter(item => item.status === 'TERMINATED').length, '해지 확인한 시험 회선')}
+  const totals = `<div class="prov-metrics">${stat('개통 중', work.activeSubscriptions ?? work.subscriptions.filter(item => item.status === 'ACTIVE').length, '유효한 가입 회선', 'success')}
+    ${stat('해지 완료', work.subscriptions.filter(item => item.status === 'TERMINATED').length, '해지가 확인된 가입 회선')}
     ${stat('작업 성공', done('SUCCEEDED'), '개통 · 변경 · 해지', 'active')}
     ${stat('결과 미확정', done('UNKNOWN'), '요청 관리에서 결과 대조', 'warning')}</div>`;
   return totals + tabs([['subscriptions', '가입 현황'], ['jobs', '작업 이력']], state.statusTab, 'status-tab', '현황 구분') +
     panel(history ? '개통 작업 이력' : '개통·해지 현황', history ? '요청별 진행 단계와 실행 결과 · 운영자지침서 24쪽' : '개통된 단말·SIM·번호·IP 및 해지 이력 · 운영자지침서 25쪽',
       toolbar(state.search, history ? ['SUBMITTED','APPROVED','QUEUED','SENT','SUCCEEDED','FAILED','UNKNOWN','REJECTED'] : ['ACTIVE', 'TERMINATED'],
         state.filterState, history ? '유형·사용자·번호 검색' : '사용자·DNN·번호 검색') +
-      (history ? jobTable(jobs, assetMap, false) : table(['가입 ID', '시험 사용자', '단말', 'SIM', '번호', 'IP', 'DNN', '상태', '수정일 (KST)'], rows, '등록된 시험 가입이 없습니다.')),
+      (history ? jobTable(jobs, assetMap, false) : table(['가입 ID', '가입자', '단말', 'SIM', '번호', 'IP', 'DNN', '상태', '수정일 (KST)'], rows, '등록된 가입이 없습니다.')),
       button('CSV', 'export', history ? 'jobs' : 'subscriptions'));
 }
 
@@ -280,7 +280,7 @@ function jobForm(operation, resources, work, assetMap) {
     selectInput('subscriptionId', work.subscriptions.filter(item => item.status === 'ACTIVE').map(item =>
       [item.id, `${item.subject} · ${identifier(assetMap,item.assetIds?.number)} · ${compactId(item.id)}`]), '개통 중인 가입 선택', 'required'), true));
   if (!isTerminate) {
-    fields.push(formField(isChange ? '새 시험 사용자' : '시험 사용자',
+    fields.push(formField(isChange ? '새 가입자' : '가입자',
       input('subject', isChange ? 'placeholder="비우면 기존 사용자 유지" maxlength="35" pattern="LAB-[A-Z0-9][A-Z0-9\\-]{0,30}"' :
         'placeholder="LAB-USER-01" maxlength="35" pattern="LAB-[A-Z0-9][A-Z0-9\\-]{0,30}" required')));
     const dnnChoices = [...new Set(['lab.default', ...resources.pools.map(pool => pool.dnn).filter(Boolean)])];
@@ -289,17 +289,17 @@ function jobForm(operation, resources, work, assetMap) {
       resources.assets.filter(item => item.kind === key && item.occupancy === 'free' && lower(item.status) === 'available').map(item =>
         [item.id, `${item.value}${item.dnn ? ' · ' + item.dnn : ''}`]), isChange ? '기존 값 유지' : key === 'number' ? '가용 번호 자동 할당' : (kindLabel(key) + ' 자원 선택'), !isChange && key !== 'number' ? 'required' : '')));
   }
-  fields.push(formField('Core 시험 시나리오', selectInput('scenario', [['normal','정상 처리'], ['lost-response','응답 유실 · 결과 대조'], ['failed','시험 실패']], '', '', 'normal'), true));
+  fields.push(formField('Core 응답 시나리오', selectInput('scenario', [['normal','정상 처리'], ['lost-response','응답 유실 · 결과 대조'], ['failed','처리 실패']], '', '', 'normal'), true));
   return modalForm(fields, `${operationLabel(operation)} 요청 저장`,
     isTerminate ? '성공이 확인되면 할당 자원이 회수됩니다. 응답 유실 시 결과 대조가 필요합니다.'
-      : '요청 접수 후 승인과 실행이 필요합니다. LAB 식별자와 시험 전용 Core만 사용합니다.');
+      : '요청 접수 후 승인과 실행이 필요합니다. LAB 형식의 식별자를 사용합니다.');
 }
 
 function jobDetail(job, assetMap) {
   const rows = ['device','sim','number','ip'].map(key => [kindLabel(key),
     escape(identifier(assetMap, job.before?.assetIds?.[key] ?? job.before?.[key])), escape(identifier(assetMap,job.assetIds?.[key]))]);
   const facts = [
-    ['작업 상태', badge(job.status)], ['요청 ID', `<code>${escape(job.id)}</code>`], ['시험 사용자', escape(job.subject || '—')],
+    ['작업 상태', badge(job.status)], ['요청 ID', `<code>${escape(job.id)}</code>`], ['가입자', escape(job.subject || '—')],
     ['DNN', escape(job.dnn || '—')], ['외부 ID', escape(job.externalId || '—')], ['최근 갱신 (KST)', escape(showDate(job.updatedAt))],
   ];
   return `<dl class="prov-facts">${facts.map(([key, value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>
@@ -341,11 +341,11 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
   root.className = 'prov-page';
   const canEdit = !captureMode && !readOnly;
   root.innerHTML = `<div class="page-title"><div><h1>${title}</h1><p>${{
-    provisioning: '시험 통신자원의 보유·할당 현황과 개통 작업을 확인합니다.',
-    'provisioning-resources': '단말·SIM 승인, 번호·IP 대역, 시험 SIM 제작을 관리합니다.',
-    'provisioning-requests': '시험 가입의 개통·변경·해지 요청을 등록하고 처리합니다.',
-    'provisioning-status': '시험 회선의 할당 현황과 개통 작업 이력을 조회합니다.',
-  }[view]}</p></div><span class="label">시험 Core · LAB</span></div>
+    provisioning: '통신 자원의 보유·할당 현황과 개통 작업을 확인합니다.',
+    'provisioning-resources': '단말·SIM 승인, 번호·IP 대역, SIM 제작을 관리합니다.',
+    'provisioning-requests': '가입의 개통·변경·해지 요청을 등록하고 처리합니다.',
+    'provisioning-status': '회선의 할당 현황과 개통 작업 이력을 조회합니다.',
+  }[view]}</p></div></div>
   <nav class="prov-nav" aria-label="개통 메뉴">${views.map(([id, label]) =>
     `<a href="#${id}"${view === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
   <div role="status" class="prov-feedback" aria-live="polite"></div>
@@ -365,7 +365,7 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
 
   function render(focusName) {
     if (!resources || !work) {
-      body.innerHTML = '<p class="prov-loading" role="status">시험 자원과 요청을 불러오는 중입니다.</p>';
+      body.innerHTML = '<p class="prov-loading" role="status">자원과 요청을 불러오는 중입니다.</p>';
       return;
     }
     if (view === 'provisioning-resources') body.innerHTML = resourceScreen(resources, state, canEdit);
@@ -394,7 +394,7 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
       render(focusName);
     } catch (error) {
       if (!root.isConnected || silent) return;
-      if (first) body.innerHTML = '<div class="prov-loading"><p>시험 데이터에 연결하지 못했습니다.</p>' + button('다시 시도', 'retry') + '</div>';
+      if (first) body.innerHTML = '<div class="prov-loading"><p>자원과 요청을 조회하지 못했습니다.</p>' + button('다시 시도', 'retry') + '</div>';
       feedback.textContent = error.message;
       feedback.classList.add('error');
     } finally {
@@ -426,13 +426,13 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
   function assetModal(trigger) {
     const kind = state.resource;
     const fields = [
-      formField('시험 식별자', input('value', `required placeholder="${kind === 'device' ? 'LAB-TERM-01' : 'LAB-ICCID-01'}" maxlength="64"`)),
-      formField('모델', selectInput('modelId', assetModelOptions(kind), '기본 시험 모델')),
+      formField('식별자', input('value', `required placeholder="${kind === 'device' ? 'LAB-TERM-01' : 'LAB-ICCID-01'}" maxlength="64"`)),
+      formField('모델', selectInput('modelId', assetModelOptions(kind), '기본 모델')),
       formField('사이트', input('site', 'value="LAB-A" maxlength="32" required')),
     ];
-    if (kind === 'device') fields.push(formField('시험 시리얼', input('serial', 'placeholder="LAB-SERIAL-01" maxlength="64"')));
+    if (kind === 'device') fields.push(formField('시리얼', input('serial', 'placeholder="LAB-SERIAL-01" maxlength="64"')));
     fields.push(formField('메모', input('note', 'maxlength="120"'), true));
-    openDialog(`${kindLabel(kind)} 개별 등록`, modalForm(fields, '등록 승인 요청', '등록할 식별자는 시험용 LAB 형식을 사용합니다. 승인 후 가용 자원으로 전환됩니다.'),
+    openDialog(`${kindLabel(kind)} 개별 등록`, modalForm(fields, '등록 승인 요청', '등록할 식별자는 LAB 형식을 사용합니다. 승인 후 가용 자원으로 전환됩니다.'),
       data => {
         if (!data.modelId) delete data.modelId;
         return readJson(api + '/resources', { kind, ...data });
@@ -452,7 +452,7 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
   function poolModal(trigger) {
     const kind = state.resource;
     const fields = [
-      formField('대역 이름', input('label', 'required maxlength="64" placeholder="시험 대역 A"'), true),
+      formField('대역 이름', input('label', 'required maxlength="64" placeholder="번호 대역 A"'), true),
       formField('사이트', input('site', 'value="LAB-A" maxlength="32" required')),
       formField('DNN', input('dnn', 'value="lab.default" required maxlength="64"')),
     ];
@@ -464,7 +464,7 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
       formField('시작 IP (선택)', input('start', 'placeholder="192.0.2.17"')),
       formField('종료 IP (선택)', input('end', 'placeholder="192.0.2.30"')));
     openDialog(`${kindLabel(kind)} 대역 등록`, modalForm(fields, '대역 저장', kind === 'number' ?
-      '시험 번호는 LAB-MDN 형식을 사용합니다.' : 'RFC 5737 문서 예시 대역에서 /24~ /30 범위를 사용합니다.'),
+      '번호는 LAB-MDN 형식을 사용합니다.' : 'RFC 5737 문서 예시 대역에서 /24~ /30 범위를 사용합니다.'),
       data => readJson(api + '/pools', { kind, ...data, ...(kind === 'number' ? { size: Number(data.size) } : {}) }), trigger);
   }
 
@@ -499,12 +499,12 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
 
   function manufacturingModal(trigger) {
     const fields = [
-      formField('SIM 모델', selectInput('modelId', assetModelOptions('sim'), '시험 모델 선택', 'required')),
+      formField('SIM 모델', selectInput('modelId', assetModelOptions('sim'), '모델 선택', 'required')),
       formField('제작 수량', input('count', 'type="number" min="1" value="4" required')),
       formField('사이트', input('site', 'value="LAB-A" maxlength="32" required')),
-      formField('메모', input('note', 'maxlength="120" placeholder="시험 SIM 제작"')),
+      formField('메모', input('note', 'maxlength="120" placeholder="SIM 제작 메모"')),
     ];
-    openDialog('SIM 제작 요청', modalForm(fields, '제작 요청 저장', '시험 Input 파일에는 제조사용 키나 가입자 비밀값이 포함되지 않습니다.'),
+    openDialog('SIM 제작 요청', modalForm(fields, '제작 요청 저장', 'Input 파일에는 제조사용 키나 가입자 비밀값이 포함되지 않습니다.'),
       data => readJson(api + '/manufacturing', { ...data, count: Number(data.count) }), trigger);
   }
 
@@ -541,18 +541,18 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
     }
     if (type === 'assets') return downloadCsv(state.resource, ['식별자','모델','시리얼','사이트','DNN','등록 상태','점유 상태','등록일 KST'],
       filteredResources(resources, state).map(item => [item.value,resources.models.find(m => m.id === item.modelId)?.label,item.serial,item.site,item.dnn,item.status,item.occupancy,showDate(item.createdAt)]));
-    if (type === 'subscriptions') return downloadCsv(type, ['가입 ID','시험 사용자','단말','SIM','번호','IP','DNN','상태','갱신 KST'],
+    if (type === 'subscriptions') return downloadCsv(type, ['가입 ID','가입자','단말','SIM','번호','IP','DNN','상태','갱신 KST'],
       work.subscriptions.filter(item => matches(state.search,state.filterState,[item.id,item.subject,item.dnn,identifier(assetMap,item.assetIds?.number)],item.status))
         .map(item => [item.id,item.subject,...['device','sim','number','ip'].map(key => identifier(assetMap,item.assetIds?.[key])),item.dnn,item.status,showDate(item.updatedAt)]));
     const list = work.jobs.filter(item => (type !== 'requests' || item.operation === state.operation) &&
       matches(state.search,state.filterState,[item.id,item.subject,operationLabel(item.operation),identifier(assetMap,item.assetIds?.number)],item.status));
-    downloadCsv(type, ['요청 ID','요청 유형','시험 사용자','번호','상태','외부 ID','갱신 KST'], list.map(item =>
+    downloadCsv(type, ['요청 ID','요청 유형','가입자','번호','상태','외부 ID','갱신 KST'], list.map(item =>
       [item.id,operationLabel(item.operation),item.subject,identifier(assetMap,item.assetIds?.number),item.status,item.externalId,showDate(item.updatedAt)]));
   }
 
   async function actionRequest(path, data, message) {
     pending = true;
-    toast('시험 요청을 처리하는 중입니다.');
+    toast('요청을 처리하는 중입니다.');
     try {
       await readJson(api + path, data);
       toast(message);
@@ -610,7 +610,7 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
         const result = await readJson(api + '/resources/import', { kind: state.resource, csv, validateOnly: true });
         const rows = result.rows ?? result.preview ?? result.assets;
         const count = result.count ?? result.validCount ?? (Array.isArray(rows) ? rows.length : null);
-        element.textContent = count == null ? '입력 내용 검증을 완료했습니다.' : `검증한 시험 자원 ${count}건`;
+        element.textContent = count == null ? '입력 내용 검증을 완료했습니다.' : `검증한 자원 ${count}건`;
       } catch (error) {
         element.textContent = error.message;
         element.classList.add('error');
@@ -624,7 +624,7 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
       await actionRequest(`/manufacturing/${encodeURIComponent(id)}/transition`, { action: action.slice('manufacture-'.length) }, 'SIM 제작 요청 상태를 갱신했습니다.');
     } else if (action === 'job-execute' || action === 'job-reconcile') {
       const execute = action === 'job-execute';
-      await actionRequest(`/jobs/${encodeURIComponent(id)}/${execute ? 'execute' : 'reconcile'}`, {}, execute ? '시험 Core 실행을 요청했습니다.' : '시험 Core 결과를 대조했습니다.');
+      await actionRequest(`/jobs/${encodeURIComponent(id)}/${execute ? 'execute' : 'reconcile'}`, {}, execute ? 'Core 실행을 요청했습니다.' : 'Core 결과를 대조했습니다.');
     }
   });
 
@@ -638,7 +638,7 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
       const field = dialog.querySelector('[name="csv"]');
       const note = dialog.querySelector('.prov-form-feedback');
       if (file.size > 16_384) {
-        note.textContent = '16 KiB 이하의 시험 CSV를 선택해주세요.';
+        note.textContent = '16 KiB 이하의 CSV를 선택해주세요.';
         note.classList.add('error');
         return;
       }
@@ -682,7 +682,7 @@ export function mountProvisioning(container, view, { captureMode = false, readOn
     try {
       await modalAction(data);
       dialog.close();
-      toast('시험 업무를 저장했습니다.');
+      toast('저장했습니다.');
       await load();
     } catch (error) {
       note.textContent = error.message;

@@ -81,7 +81,7 @@ function labRows(anchor) {
     const memory = [8, 16, 12, 4][position];
     const sample = index * 7 + position * 2 + phase;
     return {
-      id: type + '/' + vmid, type, vmid, node: host.node, name: ['app', 'db', 'service', 'utility'][position] + `-lab-0${index + 1}`,
+      id: type + '/' + vmid, type, vmid, node: host.node, name: ['application', 'database', 'service', 'utility'][position] + `-0${index + 1}`,
       status: stopped ? 'stopped' : 'running', template: 0, maxcpu: position === 1 ? 8 : 4,
       cpu: stopped ? 0 : (4 + sample % 38) / 100, mem: stopped ? 0 : memory * (48 + sample % 25) * 1024 ** 3 / 100,
       maxmem: memory * 1024 ** 3, disk: (12 + index * 2 + position * 6) * 1024 ** 3,

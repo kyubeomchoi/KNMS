@@ -20,6 +20,7 @@
   display:inline-block;flex:none;width:6px;height:6px;background:var(--m-accent,var(--m-teal));border-radius:50%;
 }
 .m-view .m-toolbar {margin-bottom:14px;min-height:31px;align-items:flex-end}
+.m-toolbar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .m-view .m-link {color:#8edae7;text-decoration:none;font-size:12px;padding:6px 0}
 .m-view .m-link:hover {text-decoration:underline}
 .m-view .m-range {display:inline-flex;gap:3px;padding:3px;background:#0b1523;border:1px solid var(--m-border);border-radius:7px}

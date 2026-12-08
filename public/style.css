@@ -53,7 +53,23 @@ h2 { font-size: 16px; letter-spacing: -.025em; }
 .breadcrumbs b { color: #6e83a0; }
 .breadcrumbs strong { color: var(--text); }
 .connection { gap: 13px; white-space: nowrap; }
-.connection .lab-tag { font-size: 10px; color: #adcef8; letter-spacing: .09em; border: 1px solid #365272; background: #182d45; padding: 3px 5px; border-radius: 4px; font-weight: 700; }
+.data-mode-controls, .data-mode-switch { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.data-mode-badge { padding: 4px 7px; border: 1px solid #99704a; border-radius: 5px; background: #48301f; color: #ffdcac; font-size: 11px; font-weight: 760; letter-spacing: .035em; white-space: nowrap; }
+[data-data-mode="REAL"] .data-mode-badge { border-color: #3b787b; background: #133b42; color: #a8eee3; }
+.data-mode-switch { gap: 2px; padding: 2px; border: 1px solid #37516a; border-radius: 6px; background: #101e30; }
+.data-mode-switch button { border: 1px solid transparent; border-radius: 4px; padding: 4px 7px; color: #a9bcd0; background: transparent; font-size: 11px; font-weight: 680; }
+.data-mode-switch button:hover { color: #edf8ff; border-color: #5b7897; }
+.data-mode-switch button[aria-pressed="true"] { color: #ffdbaf; background: #382b28; border-color: #845f44; }
+.data-mode-switch [data-mode="REAL"][aria-pressed="true"] { color: #bcfff1; background: #12434a; border-color: #447e80; }
+.data-mode-switch button:disabled { cursor: default; }
+.data-mode-switch button:disabled:not([aria-pressed="true"]) { opacity: .55; }
+.sim-scenario { margin-bottom: 12px; }
+.sim-scenario .panel-head { flex-wrap: wrap; }
+.real-source-empty { padding: clamp(16px,3vw,30px); }
+.real-source-empty p { margin: 7px 0 15px; color: var(--muted); max-width: 49ch; line-height: 1.6; }
+.real-source-empty .link { display: inline-block; padding: 6px 8px; border: 1px solid #365671; border-radius: 5px; }
+[data-data-mode="REAL"] #health::before { background: var(--unknown); box-shadow: none; }
+[data-data-mode="REAL"] #health { color: var(--muted); }
 #health { display: flex; align-items: center; gap: 6px; color: #83ebd8; }
 #health::before { content: ""; flex: none; }
 #health.degraded { color: var(--warning); }
@@ -185,5 +201,7 @@ a.metric:hover { border-color: #5e839d; }
 .asset-pagination button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 625px) {
   .capture-note { margin-inline: 11px; }
-  .connection .lab-tag { display: none; }
+  .topbar { flex-wrap: wrap; gap: 5px; padding-block: 7px; }
+  .connection { flex-wrap: wrap; }
+  .data-mode-badge, .data-mode-switch button { font-size: 10px; }
 }

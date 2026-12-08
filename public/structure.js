@@ -2,10 +2,10 @@ const states = { normal: '정상', warning: '주의', critical: '장애', unknow
 const stateOrder = ['critical', 'warning', 'unknown', 'normal'];
 const structureNumber = new Intl.NumberFormat('ko-KR');
 const baseTopology = [
-  { id: 'edge', label: '5G 접속', prefixes: ['CPE'], x: 50, y: 15, icon: '◈', detail: '외부 연결 지점의 시험 구성입니다.' },
+  { id: 'edge', label: '5G 접속', prefixes: ['CPE'], x: 50, y: 15, icon: '◈', detail: '외부 연결 지점입니다.' },
   { id: 'network', label: 'L3 네트워크', prefixes: ['SW'], x: 50, y: 32, icon: '⇄', detail: 'L3 스위치의 관측 상태를 집계합니다.' },
-  { id: 'rack1', label: 'RACK 01', rack: 1, x: 24, y: 56, icon: '▤', detail: '시험 서버 3대의 예시 실장 그룹입니다.' },
-  { id: 'rack2', label: 'RACK 02', rack: 2, x: 51, y: 56, icon: '▤', detail: '시험 서버 2대의 예시 실장 그룹입니다.' },
+  { id: 'rack1', label: 'RACK 01', rack: 1, x: 24, y: 56, icon: '▤', detail: '서버 3대의 실장 그룹입니다.' },
+  { id: 'rack2', label: 'RACK 02', rack: 2, x: 51, y: 56, icon: '▤', detail: '서버 2대의 실장 그룹입니다.' },
   { id: 'iot', label: 'IoT 게이트웨이', prefixes: ['GW'], x: 79, y: 56, icon: '⊞', detail: '센서의 연동 후보 경로입니다.' },
   { id: 'power', label: '전원 설비', prefixes: ['UPS'], x: 13, y: 82, icon: 'ϟ', detail: 'UPS 관측 상태를 집계합니다.' },
   { id: 'services', label: '음성 중계', prefixes: ['RoIP'], x: 49, y: 82, icon: '◇', detail: 'RoIP 관측 상태를 집계합니다.' },
@@ -168,7 +168,7 @@ function createTopology(body, details, readSnapshot) {
   header.append(heading, toolbar);
   scroller.append(scene);
   const footer = createElement('div', 'structure-diagram-key');
-  footer.append(createElement('span', 'structure-link-key', '논리 연결'), createElement('span', 'structure-link-key power', '전원 관계'), createElement('span', 'structure-diagram-note', '시험용 예시 연결 · 물리 배선 위치 확인 필요'));
+  footer.append(createElement('span', 'structure-link-key', '논리 연결'), createElement('span', 'structure-link-key power', '전원 관계'), createElement('span', 'structure-diagram-note', '논리 구성 기준 · 물리 배선 위치 확인 필요'));
   panel.append(header, scroller, footer);
   body.append(panel);
 
@@ -196,7 +196,7 @@ function renderNodeDetails(details, node, assets, state) {
   }
   const foot = sortedAssets.length > 6
     ? createElement('p', 'structure-muted', '상태 우선 6대 표시 · 총 ' + formatCount(sortedAssets.length))
-    : createElement('p', 'structure-muted', '장비 상태는 시험 에뮬레이터 관측값입니다.');
+    : createElement('p', 'structure-muted', '최근 수집된 장비 상태입니다.');
   details.replaceChildren(createElement('h2', '', '선택한 그룹'), head, createElement('p', 'structure-muted', node.detail), stats,
     createElement('h3', '', '관제 자산'), items, foot);
 }
@@ -205,7 +205,7 @@ function createRacks(body, details, readSnapshot) {
   const panel = createElement('article', 'structure-panel structure-rack-panel');
   const heading = createElement('div', 'structure-panel-head');
   const label = createElement('div');
-  label.append(createElement('h2', '', '랙 전면도'), createElement('p', '', '2개 랙 · 랙별 42U 시험 배치'));
+  label.append(createElement('h2', '', '랙 전면도'), createElement('p', '', '2개 랙 · 랙별 42U 배치'));
   const toolbar = createElement('div', 'structure-toggle');
   const scroller = createElement('div', 'structure-scroller');
   scroller.tabIndex = 0;
@@ -321,8 +321,8 @@ function renderRackDetails(details, asset) {
   const hasCpu = Number.isFinite(asset.cpu);
   const observed = new Date(asset.collectedAt ?? NaN);
   const sources = {
-    'emulator-http': 'HTTP 에뮬레이터', redfish: 'Redfish 시험 BMC',
-    'snmp-v3': 'SNMPv3 시험 MIB', 'agent-https': 'Host Agent 시험 수신',
+    'emulator-http': 'HTTP 스냅샷', redfish: 'Redfish BMC',
+    'snmp-v3': 'SNMPv3 MIB', 'agent-https': 'Host Agent 수신',
   };
   const source = sources[asset.managementSource];
   if (hasCpu) cpu.value = asset.cpu;
@@ -346,9 +346,9 @@ export function mountStructure(container, snapshot, view) {
   const title = createElement('div', 'structure-title');
   const heading = createElement('div');
   heading.append(createElement('h1', '', racks ? '랙 실장도' : '네트워크 토폴로지'),
-    createElement('p', '', racks ? '시험함-A · 물리 서버 5대의 실장 위치와 최근 관측 상태'
-      : '시험함-A · 네트워크 구간별 자산 상태와 시험 연결 관계'));
-  title.append(heading, createElement('span', 'structure-badge', '시험 데이터'));
+    createElement('p', '', racks ? '물리 서버 5대의 실장 위치와 최근 관측 상태'
+      : '네트워크 구간별 자산 상태와 연결 관계'));
+  title.append(heading);
   const body = createElement('div', 'structure-body');
   const details = createElement('aside', 'structure-panel structure-details');
   const widget = racks ? createRacks(body, details, () => snapshot) : createTopology(body, details, () => snapshot);

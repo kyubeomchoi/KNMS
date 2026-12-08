@@ -19,14 +19,15 @@ const severityFor = {
 const profileGuidance = {
   ok: '다음 정기 수집에서 갱신 시각을 확인합니다.',
   'auth-reference': '관리자 설정에서 자격증명 참조와 조회 권한을 확인합니다.',
-  'profile-endpoint': '프로필의 호스트·포트·경로를 시험 기본값과 대조합니다.',
+  'profile-endpoint': '프로필의 호스트·포트·경로를 기본 연결값과 대조합니다.',
   'unknown-server': '인벤토리의 서버 ID와 원천 장비 ID 매핑을 확인합니다.',
-  'invalid-sample': '수신기의 지표 타입·범위와 시험 표본 계약을 확인합니다.',
+  'invalid-sample': '수신기의 지표 타입·범위와 표본 형식 계약을 확인합니다.',
   'rejected-sample': 'Agent 등록 상태와 수신기의 서버 ID 매핑을 확인합니다.',
   'upstream-status': '원천 서비스가 응답하는지 확인하고 저장 프로필로 연결 시험을 실행합니다.',
   'invalid-response': '선택한 프로토콜과 원천 응답의 스키마·버전을 대조합니다.',
   'transport-error': '관리망 경로와 대상 서비스 리스너 상태를 확인합니다.',
   'tls-error': '유효한 서버 인증서와 신뢰 CA, 운영 시각 동기화를 확인합니다.',
+  'host-key-error': '등록된 SSH 호스트 키의 지문과 수집 대상의 키 변경 이력을 확인합니다.',
   'invalid-timeout': '프로필의 타임아웃과 수집 주기를 확인합니다.',
   timeout: '대상 응답 지연과 관리망 상태를 확인한 뒤 수집 시간 제한을 점검합니다.',
 };
@@ -124,7 +125,7 @@ function triage({ lookup, collector, profiles, storage, virtualization, jobs, in
   }
   if (!lookup.operations) {
     add('operations-unavailable', 1, '운용 상태 API 조회 실패', [
-      '미리보기 연결을 확인하고 최근 점검을 다시 조회합니다.',
+      '관제 서비스 연결을 확인하고 최근 점검을 다시 조회합니다.',
       '반복되면 API 프로세스와 저장소 조회 상태를 확인합니다. 다음 응답을 받은 시점의 상태로 판단합니다.',
     ]);
   } else {
@@ -136,7 +137,7 @@ function triage({ lookup, collector, profiles, storage, virtualization, jobs, in
     }
     if (collector.status === 'error' || collector.status === 'stale') {
       add('snapshot-collector', collector.status === 'error' ? 1 : 2, '스냅샷 수집 ' + statusLabels[collector.status], [
-        '마지막 성공 시각과 자동 수집 로그를 비교하고 에뮬레이터·수집기·저장소 순서로 응답을 확인합니다.',
+        '마지막 성공 시각과 자동 수집 로그를 비교하고 장비 인터페이스·수집기·저장소 순서로 응답을 확인합니다.',
         '새 표본이 나타난 뒤 장애 발생 및 해제를 다시 확인합니다.',
       ], '#admin', '서버 연결 설정');
     } else if (collector.status === 'waiting' || collector.status === 'unknown') {
@@ -206,7 +207,7 @@ export function createDiagnosticExport(diagnosis) {
 function profileHint(profile) {
   if (profile.status === 'stale') return '수집 주기, Collector 가동 상태와 마지막 시도 시각을 확인합니다.';
   if (profile.status === 'waiting') return '프로필 활성화 후 다음 수집 주기까지 기다립니다.';
-  if (profile.status === 'configured' || profile.status === 'disabled') return '이 프로필은 현재 시험 수집 대상에서 제외됩니다.';
+  if (profile.status === 'configured' || profile.status === 'disabled') return '이 프로필은 현재 수집 대상에서 제외됩니다.';
   return profileGuidance[profile.code] ?? '상세 결과는 관리자 설정에서 확인합니다.';
 }
 
@@ -226,7 +227,7 @@ function priorityList(priorities) {
 
 function renderBody(data) {
   const { collector, storage, virtualization, jobs, incidents, priorities, lookup, profiles, uptimeSeconds } = data;
-  const scope = virtualization.source === 'lab' ? 'LAB 에뮬레이터'
+  const scope = virtualization.source === 'lab' ? 'Proxmox API'
     : virtualization.source === 'proxmox' ? '실장비 API' : '출처 미확인';
   const hasJobStats = Object.values(jobs.stats).some(count => count !== null);
   return `<section class="metrics" aria-label="운용 상태 요약">
@@ -265,7 +266,7 @@ async function fetchData(path, allowUnavailable = false) {
   return data;
 }
 
-export function mountOperations(container, { captureMode = false } = {}) {
+export function mountOperations(container, { captureMode = false, readOnly = false } = {}) {
   const root = document.createElement('section');
   root.className = 'operations-view';
   root.innerHTML = `<div class="page-title"><div><h1>운용 점검</h1><p>수집기, 저장소, 가상화와 개통 작업의 상태를 확인합니다.</p></div><span class="label">운용 진단</span></div>
@@ -273,17 +274,64 @@ export function mountOperations(container, { captureMode = false } = {}) {
       <p data-ops-message role="status">최근 상태를 확인 중입니다.</p>
       <div>${captureMode ? '' : '<button type="button" class="link" data-ops-refresh>새로고침</button>'}
       <button type="button" class="link" data-ops-export disabled>진단 JSON 내려받기</button></div>
-    </div><div data-ops-body></div>`;
+    </div><section class="panel sim-scenario" aria-labelledby="sim-scenario-title"><div class="panel-head"><div><h2 id="sim-scenario-title">운영 시나리오</h2><p data-scenario-message role="status">현재 시나리오를 조회하는 중입니다.</p></div>
+      <div class="data-mode-switch" role="group" aria-label="운영 시나리오">
+        <button type="button" data-scenario="normal" aria-pressed="false" disabled>정상 운영</button>
+        <button type="button" data-scenario="incident" aria-pressed="false" disabled>장애 상황</button>
+      </div></div></section><div data-ops-body></div>`;
   container.replaceChildren(root);
   const body = root.querySelector('[data-ops-body]');
   const message = root.querySelector('[data-ops-message]');
   const exportButton = root.querySelector('[data-ops-export]');
   const refreshButton = root.querySelector('[data-ops-refresh]');
+  const scenarioMessage = root.querySelector('[data-scenario-message]');
+  const scenarioButtons = [...root.querySelectorAll('[data-scenario]')];
+  const scenarioApi = '/api/sim/scenario?mode=SIMUL';
+  const scenarioLocked = captureMode || readOnly;
+  let selectedScenario;
   let operations;
   let virtualization;
   let latest;
   let timer;
   let pending = false;
+
+  function renderScenario(message) {
+    scenarioMessage.textContent = message;
+    for (const button of scenarioButtons) {
+      button.disabled = scenarioLocked || !selectedScenario;
+      button.setAttribute('aria-pressed', String(button.dataset.scenario === selectedScenario));
+    }
+  }
+
+  async function loadScenario() {
+    try {
+      const result = await fetchData(scenarioApi);
+      if (!['normal', 'incident'].includes(result.scenario)) throw new Error('응답 오류');
+      selectedScenario = result.scenario;
+      renderScenario(scenarioLocked ? '현재 시나리오를 조회합니다.' : '변경한 시나리오는 다음 수집에 반영됩니다.');
+    } catch {
+      renderScenario('시나리오를 조회하지 못했습니다.');
+    }
+  }
+
+  for (const button of scenarioButtons) {
+    button.addEventListener('click', async () => {
+      const scenario = button.dataset.scenario;
+      if (button.disabled || scenarioLocked || scenario === selectedScenario) return;
+      scenarioButtons.forEach(control => { control.disabled = true; });
+      scenarioMessage.textContent = '시나리오를 변경하는 중입니다.';
+      try {
+        const response = await fetch(scenarioApi, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scenario }), signal: AbortSignal.timeout(5000) });
+        const result = await response.json();
+        if (!response.ok || result.scenario !== scenario) throw new Error(typeof result.error === 'string' ? result.error : '시나리오를 변경하지 못했습니다.');
+        selectedScenario = result.scenario;
+        renderScenario('시나리오를 저장했습니다. 다음 수집에 반영됩니다.');
+      } catch (error) {
+        renderScenario(error.message);
+      }
+    });
+  }
 
   async function refresh() {
     if (pending || !root.isConnected) return;
@@ -292,7 +340,7 @@ export function mountOperations(container, { captureMode = false } = {}) {
     if (refreshButton) refreshButton.disabled = true;
     try {
       const [ops, pve] = await Promise.allSettled([
-        fetchData('/api/operations', true), fetchData('/api/virtualization'),
+        fetchData('/api/operations?mode=SIMUL', true), fetchData('/api/virtualization?mode=SIMUL'),
       ]);
       if (!root.isConnected) return;
       if (ops.status === 'fulfilled') operations = ops.value;
@@ -322,5 +370,6 @@ export function mountOperations(container, { captureMode = false } = {}) {
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
+  void loadScenario();
   refresh();
 }

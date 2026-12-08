@@ -83,14 +83,14 @@ const sourceMatrix = [
   },
   {
     view: '단말 · 구간 품질', metrics: 'RTT · 손실 · 처리량 · RSRP/SINR', reference: 'M41–43 · 문서 §4.5',
-    source: '승인 구간 Probe · 단말/CPE/EMS 무선 측정치', protocol: 'ICMP/TCP/HTTP 시험 · TWAMP는 지원되는 reflector 필요 · CPE/EMS 공급사 API',
+    source: '승인 구간 Probe · 단말/CPE/EMS 무선 측정치', protocol: 'ICMP/TCP/HTTP 측정 · TWAMP는 지원되는 reflector 필요 · CPE/EMS 공급사 API',
     agent: '측정 지점 Probe, 무선 수집은 공급사에 따름', need: '출발/목적지와 시간·부하 제한, 무선 정보 권한, 위치·시각. 단방향 지연은 동기화 근거가 필요합니다.',
     standards: ['twamp', 'pm'],
   },
 ];
 
 const statusLabels = {
-  'lab-active': ['시험 수집 대상', 'active'],
+  'lab-active': ['수집 대상', 'active'],
   configured: ['설정 저장 · 연결 대기', 'pending'],
   disabled: ['비활성', 'inactive'],
 };
@@ -176,7 +176,7 @@ function diagnosticCard(title, result, emptyMessage) {
 
 function diagnostics(profile) {
   const supported = profile.status === 'lab-active';
-  const emptyMessage = profile.status === 'disabled' ? '프로필이 비활성 상태입니다.' : '시험 어댑터가 연결되면 결과가 표시됩니다.';
+  const emptyMessage = profile.status === 'disabled' ? '프로필이 비활성 상태입니다.' : '어댑터가 연결되면 결과가 표시됩니다.';
   return diagnosticCard('수동 연결 시험', profile.test, supported ? '저장된 연결 설정으로 시험할 수 있습니다.' : emptyMessage) +
     diagnosticCard('마지막 자동 수집', profile.collection, supported ? '첫 수집 결과를 기다리는 중입니다.' : emptyMessage);
 }
@@ -194,7 +194,7 @@ function editor(profile, draft, protocols) {
   const fixed = draft.protocol === 'emulator-http';
   const [status, tone] = statusLabels[profile.status] ?? ['확인 중', 'inactive'];
   return panel(`${escapeHtml(profile.serverId)} 연결 프로필`,
-    '프로토콜과 접속 정보를 JSON으로 저장합니다. 시험 지원 프로토콜은 클라우드 에뮬레이터와 연결됩니다.',
+    '프로토콜과 접속 정보를 JSON으로 저장합니다.',
     `<div class="admin-editor">
       <div class="admin-profile-meta"><span class="admin-status ${tone}">${status}</span><span>RACK ${escapeHtml(profile.rack)} · rev ${escapeHtml(profile.revision)}</span></div>
       <section class="admin-diagnostics" aria-label="저장된 프로필의 진단 결과">
@@ -209,9 +209,9 @@ function editor(profile, draft, protocols) {
         <input type="hidden" name="revision" value="${escapeHtml(draft.revision)}">
         <div class="admin-fields">
           <label class="admin-wide">연동 프로토콜
-            <select name="protocol">${protocols.map(option => `<option value="${escapeHtml(option.id)}" ${option.id === draft.protocol ? 'selected' : ''}>${escapeHtml(option.label)}${option.labActive ? ' · 시험 지원' : ''}</option>`).join('')}</select>
+            <select name="protocol">${protocols.map(option => `<option value="${escapeHtml(option.id)}" ${option.id === draft.protocol ? 'selected' : ''}>${escapeHtml(option.label)}${option.labActive ? ' · 수집 가능' : ''}</option>`).join('')}</select>
           </label>
-          ${protocol?.labActive && !fixed ? '<div class="admin-wide"><button type="button" class="admin-button admin-defaults" data-admin-defaults>시험 기본값 적용</button></div>' : ''}
+          ${protocol?.labActive && !fixed ? '<div class="admin-wide"><button type="button" class="admin-button admin-defaults" data-admin-defaults>기본 연결값 적용</button></div>' : ''}
           <label>관리 호스트<input name="host" value="${escapeHtml(draft.host)}" placeholder="server.lab.example" ${protocol?.hostRequired ? 'required' : ''} maxlength="253" ${fixed ? 'readonly' : ''}></label>
           <label>포트<input name="port" type="number" value="${escapeHtml(draft.port)}" min="1" max="65535" required ${fixed ? 'readonly' : ''}></label>
           <label class="admin-wide">API / 원격 경로<input name="path" value="${escapeHtml(draft.path)}" maxlength="250" placeholder="/api/metrics" ${protocol?.pathRequired ? 'required' : ''} ${fixed || !protocol?.pathRequired ? 'readonly' : ''}></label>
@@ -252,7 +252,7 @@ export function mountAdmin(container, { captureMode = false, readOnly = false } 
   const root = document.createElement('div');
   root.className = 'admin-page';
   root.innerHTML = `
-    <div class="page-title"><div><h1>관리 설정</h1><p>서버별 수집 설정과 현황 화면의 데이터 출처를 관리합니다.</p></div><span class="label">시험 환경</span></div>
+    <div class="page-title"><div><h1>관리 설정</h1><p>서버별 수집 설정과 현황 화면의 데이터 출처를 관리합니다.</p></div></div>
     <div class="admin-nav" aria-label="관리 메뉴">
       <button data-admin-view="profiles" aria-pressed="true">서버 연결 프로필</button>
       <button data-admin-view="sources" aria-pressed="false">지표 출처·연동 분석</button>
@@ -317,7 +317,7 @@ export function mountAdmin(container, { captureMode = false, readOnly = false } 
     const revisionChanged = catalog.profiles.some(profile => profile.serverId === selected.serverId && profile.revision > selected.revision);
     const unavailable = revisionChanged ? '다른 곳에서 설정이 변경됐습니다. 되돌리기로 최신 설정을 불러오세요.'
       : dirty ? '변경사항을 저장한 뒤 시험할 수 있습니다.'
-      : selected.status !== 'lab-active' ? '활성화된 시험 지원 프로필에서 사용할 수 있습니다.' : '';
+      : selected.status !== 'lab-active' ? '활성화된 수집 프로필에서 사용할 수 있습니다.' : '';
     testButton.disabled = changesLocked || requestPending || Boolean(unavailable);
     body.querySelector('#admin-test-note').textContent = captureMode ? '캡처 모드에서는 시험 결과를 조회합니다.' : readOnly ? '조회 권한으로 저장된 시험 결과를 확인합니다.' : testMessage || unavailable;
   }
